@@ -332,7 +332,12 @@ td.shift-cross{background:#FEF5E7!important}
           </button>
         </div>
       </div>
+      <label id="fid-opt" style="display:none;align-items:center;gap:8px;font-size:13px;color:var(--gray7);margin:2px 0 12px;cursor:pointer"><input type="checkbox" id="fid-check" style="width:18px;height:18px;accent-color:var(--red,#C0392B)"> 🔐 Entrar com Face ID neste aparelho</label>
       <button class="login-submit" onclick="doLoginStep1()">Entrar</button>
+      <div id="fid-box" style="display:none;margin-top:10px;text-align:center">
+        <button type="button" class="login-submit" id="fid-btn" onclick="faceIdLogin()" style="background:var(--gray9)">🔐 Entrar com Face ID</button>
+        <button type="button" onclick="faceIdDisable()" style="background:none;border:none;color:var(--gray6);font-size:12px;margin-top:8px;cursor:pointer;text-decoration:underline">Desativar Face ID neste aparelho</button>
+      </div>
       <p class="login-error" id="li-error">Usuário ou senha incorretos.</p>
     </div>
 
@@ -1487,6 +1492,75 @@ function togglePassVisibility(){
     :'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
 }
 
+// ══════════════════════════════════════════════
+//  FACE ID (WebAuthn — autenticador do próprio aparelho)
+//  Guarda só {uid, credId} neste aparelho; a senha nunca é salva.
+// ══════════════════════════════════════════════
+const FID_KEY='pf_faceid';
+function fidSupported(){ return !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext); }
+function fidGet(){ try{ return JSON.parse(localStorage.getItem(FID_KEY)||'null'); }catch(e){ return null; } }
+function _b64(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))); }
+function _unb64(str){ return Uint8Array.from(atob(str), c=>c.charCodeAt(0)); }
+async function faceIdInitUI(){
+  const opt=document.getElementById('fid-opt'), box=document.getElementById('fid-box'); if(!opt||!box) return;
+  opt.style.display='none'; box.style.display='none';
+  if(!fidSupported()) return;
+  let ok=false;
+  try{ ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); }catch(e){}
+  if(!ok) return;
+  const f=fidGet();
+  if(f && state.users?.[f.uid]){
+    box.style.display='block';
+    document.getElementById('fid-btn').textContent='🔐 Entrar com Face ID ('+(state.users[f.uid].name||f.uid)+')';
+  }
+  opt.style.display = f ? 'none' : 'flex';
+}
+async function faceIdRegister(uid){
+  try{
+    if(!fidSupported()) return;
+    if(!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) { showToast('Este aparelho não tem Face ID/Touch ID disponível'); return; }
+    const cred = await navigator.credentials.create({publicKey:{
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp:{name:'Pie·Fection Schedule'},
+      user:{id:new TextEncoder().encode(uid), name:uid, displayName:state.users[uid]?.name||uid},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'discouraged'},
+      timeout:60000, attestation:'none'
+    }});
+    if(cred){ localStorage.setItem(FID_KEY, JSON.stringify({uid, cred:_b64(cred.rawId)})); showToast('✅ Face ID ativado neste aparelho'); }
+  }catch(e){ console.warn('Face ID register:',e); showToast('Face ID não foi ativado'); }
+}
+async function faceIdLogin(){
+  const f=fidGet(); const err=document.getElementById('li-error');
+  if(!f){ faceIdInitUI(); return; }
+  try{
+    await navigator.credentials.get({publicKey:{
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials:[{type:'public-key', id:_unb64(f.cred)}],
+      userVerification:'required', timeout:60000
+    }});
+  }catch(e){ console.warn('Face ID:',e); err.textContent='Face ID não reconhecido. Entre com a senha.'; err.style.display='block'; return; }
+  // dados mais recentes
+  if(firebaseAvailable()){
+    try{
+      const doc = await Promise.race([db.collection('pie-fection').doc('state').get(), new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),5000))]);
+      if(doc.exists){ const remote=JSON.parse(doc.data().data); state=remote; localStorage.setItem('pf_schedule_v3',JSON.stringify(state)); }
+    }catch(e){ console.warn('Face ID fetch:',e.message); }
+  }
+  const user=state.users[f.uid];
+  if(!user || user.active===false){ err.textContent='Conta indisponível. Entre com a senha ou fale com o manager.'; err.style.display='block'; return; }
+  err.style.display='none';
+  resetActivityTimer();
+  if(user.isAdmin){
+    pendingLoginId=f.uid;
+    document.getElementById('li-hello').textContent=user.name;
+    document.getElementById('login-step1').style.display='none';
+    document.getElementById('login-step2').style.display='block';
+  } else finishLogin(f.uid,'emp');
+}
+function faceIdDisable(){ localStorage.removeItem(FID_KEY); showToast('Face ID desativado neste aparelho'); faceIdInitUI(); }
+window.addEventListener('DOMContentLoaded', ()=>{ setTimeout(faceIdInitUI, 50); });
+
 let pendingLoginId = null;
 
 async function doLoginStep1(){
@@ -1528,6 +1602,7 @@ async function doLoginStep1(){
   if(user&&user.pass===p){
     err.style.display='none';
     resetActivityTimer();
+    if(document.getElementById('fid-check')?.checked) faceIdRegister(u);
     if(user.isAdmin){
       pendingLoginId=u;
       document.getElementById('li-hello').textContent=user.name;
@@ -1589,6 +1664,7 @@ function logout(){
   document.getElementById('login-step2').style.display='none';
   document.getElementById('li-user').value='';
   document.getElementById('li-pass').value='';
+  try{ const c=document.getElementById('fid-check'); if(c) c.checked=false; faceIdInitUI(); }catch(e){}
 }
 
 // ══════════════════════════════════════════════
