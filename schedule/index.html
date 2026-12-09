@@ -4688,11 +4688,12 @@ function respondSwap(swapId, decision){
   const link='https://pie-fection.github.io/Pie-Fection/schedule/';
   if(done){
     showToast('✅ Troca feita — schedule atualizado');
-    try{ pushToUsers([swap.requesterId], 'swaps', '✅ Troca confirmada', `${meName} aceitou e o schedule já foi atualizado.`); }catch(e){}
+    const _cn=coverNote(swap);
+    try{ pushToUsers([swap.requesterId], 'swaps', '✅ Troca confirmada', `${meName} aceitou e o schedule já foi atualizado.${_cn}`); }catch(e){}
     queueEmailToUser(swap.requesterId,'✅ Troca de shift confirmada',
       `Olá ${reqName}!\n\n${meName} aceitou sua solicitação de troca (${swap.dayLabel||''}) e o schedule já foi atualizado.\n\nAcesse o portal: ${link}`,'swap|'+swap.id,'requests');
     sendEmailToAdmin('✅ Troca aceita e aplicada automaticamente',
-      `${meName} aceitou o pedido de ${reqName} (${swap.dayLabel||''}). O schedule já foi atualizado automaticamente. Você pode desfazer pelo botão Desfazer no schedule.\n\nAcesse o portal: ${link}`,'a_requests');
+      `${meName} aceitou o pedido de ${reqName} (${swap.dayLabel||''}). O schedule já foi atualizado automaticamente${_cn}. Você pode desfazer pelo botão Desfazer no schedule.\n\nAcesse o portal: ${link}`,'a_requests');
   } else {
     showToast('Aceito — aguardando o manager (não deu para aplicar sozinho)');
     try{ pushToUsers([swap.requesterId], 'swaps', '✅ Sua troca foi aceita', `${meName} aceitou seu pedido. Aguardando o manager.`); }catch(e){}
@@ -4739,6 +4740,30 @@ function openSwapReview(swapId){
   openModal('modal-swap-review');
 }
 
+// Quando o shift muda de dono e o novo dono é de outra área, marca como COBERTURA
+// (bloco amarelo + área embaixo), igual ao jeito manual. Volta ao normal se voltar à área de origem.
+function coverMark(shift, fromId, toId){
+  if(!shift||!shift.start) return null;
+  const area = shift.section || state.users[fromId]?.section;
+  const to = state.users[toId]||{};
+  const own = !area || to.section===area || (to.extraRoles||[]).includes(area);
+  const out = {...shift};
+  if(own){ out.cross=false; if(area) out.section=area; }
+  else { out.cross=true; out.section=area; }
+  return out;
+}
+function coverNote(swap){
+  // texto curto para avisos: quem cobre qual área
+  try{
+    const wk=swap.wk, day=swap.dayIdx, pd=swap.proposalDetail||{}, out=[];
+    const chk=(id,d)=>{ const sh=getEmpShift(wk,id,d); if(sh&&sh.cross&&sh.section) out.push(`${nameOf(id)} cobre ${sh.section}`); };
+    const resp=swap.responderId||swap.targetId, req=swap.requesterId;
+    if(pd.type==='swap-day'){ chk(req,pd.myDay); chk(resp,pd.theirDay); }
+    else { chk(req,day); chk(resp,day); }
+    return out.length ? ' ('+out.join(', ')+')' : '';
+  }catch(e){ return ''; }
+}
+
 // Aplica a troca na escala. Retorna true/false (false = não foi possível aplicar)
 function applySwapEffect(swap){
     const wk=swap.wk, day=swap.dayIdx;
@@ -4757,8 +4782,8 @@ function applySwapEffect(swap){
       ensureEmp(reqId); ensureEmp(respId);
       const reqShift=getEmpShift(wk,reqId,myDay);
       const respShift=getEmpShift(wk,respId,theirDay);
-      state.schedules[wk][reqId][myDay]=respShift||null;
-      state.schedules[wk][respId][theirDay]=reqShift||null;
+      state.schedules[wk][reqId][myDay]=coverMark(respShift,respId,reqId);
+      state.schedules[wk][respId][theirDay]=coverMark(reqShift,reqId,respId);
 
     } else if(pd?.type==='swap-time'){
       // Swap same-day shifts between two employees
@@ -4768,8 +4793,8 @@ function applySwapEffect(swap){
       ensureEmp(reqId); ensureEmp(respId);
       const reqShift=getEmpShift(wk,reqId,day);
       const respShift=getEmpShift(wk,respId,day);
-      state.schedules[wk][reqId][day]=respShift||null;
-      state.schedules[wk][respId][day]=reqShift||null;
+      state.schedules[wk][reqId][day]=coverMark(respShift,respId,reqId);
+      state.schedules[wk][respId][day]=coverMark(reqShift,reqId,respId);
 
     } else if(pd?.type==='cover'){
       const reqId=swap.requesterId;
@@ -4781,7 +4806,7 @@ function applySwapEffect(swap){
         ensureEmp(reqId); ensureEmp(respId);
         const reqShift=getEmpShift(wk,reqId,day);
         if(!reqShift||!reqShift.start){ showToast('Solicitante não tem shift nesse dia'); return false; }
-        state.schedules[wk][respId][day]=reqShift;
+        state.schedules[wk][respId][day]=coverMark(reqShift,reqId,respId);
         state.schedules[wk][reqId][day]=null;
 
       } else if(swap.type==='direct' && swap.submitSource==='requestShift'){
@@ -4792,7 +4817,7 @@ function applySwapEffect(swap){
         const tgtShift=getEmpShift(wk,tgtId,day);
         console.log('[SWAP DEBUG] cover-take: wk='+wk+' day='+day+' reqId='+reqId+' tgtId='+tgtId+' tgtShift='+JSON.stringify(tgtShift));
         if(tgtShift && tgtShift.start){
-          state.schedules[wk][reqId][day]=tgtShift;
+          state.schedules[wk][reqId][day]=coverMark(tgtShift,tgtId,reqId);
           state.schedules[wk][tgtId][day]=null;
         } else {
           showToast('Colega não tem shift nesse dia');
@@ -4808,7 +4833,7 @@ function applySwapEffect(swap){
         const reqShift=getEmpShift(wk,reqId,day);
         console.log('[SWAP DEBUG] cover-give: wk='+wk+' day='+day+' reqId='+reqId+' respId='+respId+' reqShift='+JSON.stringify(reqShift));
         if(!reqShift||!reqShift.start){ showToast('Solicitante não tem shift nesse dia'); return false; }
-        state.schedules[wk][respId][day]=reqShift;
+        state.schedules[wk][respId][day]=coverMark(reqShift,reqId,respId);
         state.schedules[wk][reqId][day]=null;
 
       } else {
