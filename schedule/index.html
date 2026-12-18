@@ -1307,7 +1307,7 @@ function initPush(){
   setTimeout(()=>{
     checkNotifStatus();
     refreshPushSubscription();
-    maybePushBanner();
+    maybeOnboard();
     updateAppBadge();
     try{ pushGoTo(new URLSearchParams(location.search).get('go')); }catch(e){}
   }, 1500);
@@ -1318,6 +1318,66 @@ function initPush(){
     });
     document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) updateAppBadge(); });
   }
+}
+
+
+// ── Pop-up: instalar o app + ativar notificações (celular) ──
+function isMobileDevice(){ return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1); }
+function _pfDevId(){ try{ let d=localStorage.getItem('pf_devid'); if(!d){ d=Math.random().toString(36).slice(2,10); localStorage.setItem('pf_devid',d); } return d; }catch(e){ return 'x'; } }
+async function reportDevice(){
+  try{
+    if(!firebaseAvailable() || !currentUser) return;
+    let push=false;
+    try{ const reg=await navigator.serviceWorker.getRegistration('./'); push=!!(reg && await reg.pushManager.getSubscription()) && Notification.permission==='granted'; }catch(e){}
+    await db.collection('pf_devices').doc(currentUser.id).set({devs:{[_pfDevId()]:{installed:isStandalone(), push, mobile:isMobileDevice(), ua:navigator.userAgent.slice(0,90), ts:Date.now()}}},{merge:true});
+  }catch(e){ console.warn('reportDevice',e); }
+}
+function _onbSnoozed(){ try{ return Date.now()-parseInt(localStorage.getItem('pf_onb_snooze')||'0') < 3*86400000; }catch(e){ return false; } }
+function onbSnooze(){ try{ localStorage.setItem('pf_onb_snooze',String(Date.now())); }catch(e){} onbClose(); }
+function onbClose(){ document.getElementById('onb-pop')?.remove(); }
+function onbInstalled(){ try{ localStorage.setItem('pf_onb_snooze',String(Date.now())); }catch(e){} onbClose(); showToast('Abra o app pelo ícone na tela inicial 😉'); }
+function onbShell(inner){
+  let o=document.getElementById('onb-pop');
+  if(!o){ o=document.createElement('div'); o.id='onb-pop'; o.style.cssText='position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px'; document.body.appendChild(o); }
+  o.innerHTML='<div style="background:#fff;border-radius:20px;max-width:380px;width:100%;padding:22px 20px;box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:center;max-height:90vh;overflow-y:auto">'+inner+'</div>';
+}
+const _onbBtn='display:block;width:100%;border:0;border-radius:12px;padding:12px;font-size:15px;font-weight:600;cursor:pointer;margin-top:8px;font-family:inherit';
+function onbShowInstall(){
+  onbShell(`<div style="font-size:42px">📲</div><div style="font-size:19px;font-weight:700;margin:6px 0">Instale o app no seu celular</div>
+  <div style="font-size:14px;color:#555;line-height:1.45">Com o app instalado você recebe avisos de escala, trocas, mural e não perde nada.</div>
+  <button style="${_onbBtn};background:#C0392B;color:#fff" onclick="onbShowSteps()">Ver instruções</button>
+  <button style="${_onbBtn};background:#f1f1f1;color:#333" onclick="onbSnooze()">Agora não</button>
+  <button style="${_onbBtn};background:none;color:#888;font-size:13px;font-weight:500" onclick="onbInstalled()">Já instalei</button>`);
+}
+function onbShowSteps(tab){
+  tab = tab || (/Android/i.test(navigator.userAgent)?'a':'i');
+  const steps = tab==='i'
+    ? ['Abra este link no <b>Safari</b>','Toque em <b>Compartilhar</b> (quadrado com seta ↑)','Escolha <b>Adicionar à Tela de Início</b>','Toque em <b>Adicionar</b> e abra o app pelo ícone']
+    : ['Abra este link no <b>Chrome</b>','Toque no menu <b>⋮</b> (canto superior)','Escolha <b>Instalar app</b> / <b>Adicionar à tela inicial</b>','Confirme e abra o app pelo ícone'];
+  const tb=(k,l)=>`<button onclick="onbShowSteps('${k}')" style="flex:1;border:0;padding:9px;border-radius:10px;font-weight:600;font-family:inherit;cursor:pointer;${tab===k?'background:#C0392B;color:#fff':'background:#f1f1f1;color:#555'}">${l}</button>`;
+  onbShell(`<div style="font-size:19px;font-weight:700;margin-bottom:10px">Como instalar</div>
+  <div style="display:flex;gap:6px;margin-bottom:12px">${tb('i','iPhone')}${tb('a','Android')}</div>
+  <div style="text-align:left">${steps.map((t,i)=>`<div style="display:flex;gap:10px;align-items:flex-start;margin:9px 0;font-size:14px;line-height:1.4"><span style="flex:none;width:24px;height:24px;border-radius:50%;background:#C0392B;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px">${i+1}</span><div>${t}</div></div>`).join('')}</div>
+  ${tab==='i'?'<div style="background:#FFF4D6;border-radius:10px;padding:9px;font-size:12.5px;margin-top:8px;text-align:left">💡 Só no app instalado o iPhone libera as notificações.</div>':''}
+  <button style="${_onbBtn};background:#f1f1f1;color:#333" onclick="onbShowInstall()">Voltar</button>`);
+}
+function onbShowPush(){
+  onbShell(`<div style="font-size:42px">🔔</div><div style="font-size:19px;font-weight:700;margin:6px 0">App instalado ✓<br>Ative as notificações</div>
+  <div style="font-size:14px;color:#555;line-height:1.45">Assim você é avisado quando sair a escala, uma troca for aceita ou tiver novidade no mural.</div>
+  <button style="${_onbBtn};background:#C0392B;color:#fff" onclick="onbEnable()">Ativar notificações</button>
+  <button style="${_onbBtn};background:#f1f1f1;color:#333" onclick="onbSnooze()">Depois</button>`);
+}
+async function onbEnable(){ onbClose(); await enablePush(); reportDevice(); }
+async function maybeOnboard(){
+  try{
+    reportDevice();
+    if(!currentUser || !isMobileDevice() || document.getElementById('onb-pop') || _onbSnoozed()) return;
+    if(!isStandalone()){ onbShowInstall(); return; }
+    if(pushSupported() && Notification.permission==='denied') return;
+    let has=false;
+    if(pushSupported()){ try{ const reg=await navigator.serviceWorker.getRegistration('./'); has=!!(reg && await reg.pushManager.getSubscription()) && Notification.permission==='granted'; }catch(e){} }
+    if(pushSupported() && !has) onbShowPush();
+  }catch(e){ console.warn('maybeOnboard',e); }
 }
 
 // ── aviso para ativar (precisa de um toque do usuário) ──
