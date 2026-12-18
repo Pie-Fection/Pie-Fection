@@ -1147,7 +1147,7 @@ function urlB64ToUint8(s){
   return Uint8Array.from(bin, c=>c.charCodeAt(0));
 }
 function subKey(sub){ return (sub.endpoint||'').slice(-28).replace(/[^A-Za-z0-9]/g,'_'); }
-function myNotifPref(u){ const p = (u&&u.notifPref)||{}; return {channel:p.channel||'both', types:p.types||{}}; }
+function myNotifPref(u){ const p = (u&&u.notifPref)||{}; return {channel:p.channel||'both', types:{}}; }   // push = recebe tudo (sem escolha por tipo)
 function shortBody(m){
   return String(m||'').split('\n').map(l=>l.trim())
     .filter(l=>l && !/^Olá /.test(l) && !/https?:\/\//.test(l)).join(' · ').slice(0,180) || 'Toque para abrir o app.';
@@ -1424,17 +1424,15 @@ async function renderNotifPrefs(){
   }
   const radios = [['both','📲✉️ Push e email'],['push','📲 Só push (email só se o push falhar)'],['email','✉️ Só email']]
     .map(([v,l])=>`<label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:14px;cursor:pointer"><input type="radio" name="acc-channel" value="${v}" ${pref.channel===v?'checked':''} onchange="saveNotifPrefs()"> ${l}</label>`).join('');
-  const checks = typeList.map(t=>`<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;cursor:pointer"><input type="checkbox" class="acc-ptype" data-k="${t.k}" ${pref.types[t.k]===false?'':'checked'} onchange="saveNotifPrefs()"> ${t.l}</label>`).join('');
+  const checks = [].map(t=>`<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;cursor:pointer"><input type="checkbox" class="acc-ptype" data-k="${t.k}" ${pref.types[t.k]===false?'':'checked'} onchange="saveNotifPrefs()"> ${t.l}</label>`).join('');
   el.innerHTML = `<div style="font-size:13px;font-weight:600;line-height:1.4">${status}</div>${btn}
     <div style="font-size:12px;font-weight:700;color:var(--gray6);margin:14px 0 2px">Como prefere receber</div>${radios}
-    <div style="font-size:12px;font-weight:700;color:var(--gray6);margin:12px 0 2px">Tipos de aviso por push</div>${checks}`;
+    <div style="font-size:12px;color:var(--gray6);margin-top:12px;line-height:1.4">Com o push ativado você recebe todos os avisos do app.</div>`;
 }
 function saveNotifPrefs(){
   if(!currentUser) return;
   const ch = document.querySelector('input[name="acc-channel"]:checked')?.value || 'both';
-  const types = {};
-  document.querySelectorAll('.acc-ptype').forEach(c=>{ if(!c.checked) types[c.dataset.k] = false; });
-  state.users[currentUser.id].notifPref = {channel:ch, types};
+  state.users[currentUser.id].notifPref = {channel:ch, types:{}};
   currentUser.notifPref = state.users[currentUser.id].notifPref;
   saveState();
   showToast('Preferências salvas ✅');
