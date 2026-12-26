@@ -280,6 +280,19 @@ td.shift-cross{background:#FEF5E7!important}
   .summary-row{grid-template-columns:repeat(4,1fr)}
   #notif-panel{inset:auto;right:0;top:56px;width:360px;max-height:calc(100vh - 56px);border-left:1px solid var(--gray4);box-shadow:-4px 0 16px rgba(0,0,0,.12)}
 }
+/* Organizar linhas */
+#ord-panel{position:fixed;z-index:350;background:#fff;border:1px solid var(--gray4);border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.28);overflow-y:auto;overscroll-behavior:contain}
+.ord-help{padding:12px 14px;font-size:12px;line-height:1.45;color:var(--gray6);border-bottom:1px solid var(--gray3)}
+.ord-area{width:100%;display:flex;align-items:center;gap:8px;min-height:46px;padding:0 14px;border:none;border-bottom:1px solid var(--gray3);background:#fff;font-family:var(--font);font-size:13px;font-weight:700;color:var(--gray9);text-align:left;cursor:pointer}
+.ord-area.open{background:var(--gray2)}
+.ord-area small{font-weight:500;color:var(--gray6);margin-left:auto}
+.ord-row{display:flex;align-items:center;min-height:46px;padding-left:14px;border-bottom:1px solid var(--gray2);background:#fff;user-select:none;-webkit-user-select:none}
+.ord-row label{flex:1;display:flex;align-items:center;gap:10px;min-height:46px;font-size:14px;color:var(--gray9);cursor:pointer;min-width:0}
+.ord-row input{width:20px;height:20px;accent-color:var(--green);flex-shrink:0}
+.ord-row.manual{background:var(--yellow-light)}
+.ord-row.drag{box-shadow:0 0 0 2px var(--yellow) inset}
+.ord-handle{width:52px;height:46px;border:none;background:transparent;color:var(--gray8);cursor:grab;touch-action:none;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ord-row.drag .ord-handle{cursor:grabbing}
 </style>
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
   <link rel="manifest" href="/Pie-Fection/schedule/manifest.json"/>
@@ -1810,6 +1823,140 @@ function changeWeek(d){ weekOffset+=d; renderSchedule(); }
 
 // Funcionários em ordem alfabética (ignora acentos e maiúsculas) — base de todas as listas por área
 function usersAZ(){ return Object.entries(state.users).sort((a,b)=>String(a[1].name||'').trim().localeCompare(String(b[1].name||'').trim(),'pt',{sensitivity:'base'})); }
+// ── Organizar linhas ──────────────────────────
+// state.rowOrder[área][id] = posição fixa (0 = primeira). Quem não está aqui fica em ordem alfabética nas vagas restantes.
+function sectionRows(sec, list){
+  const pins=state.rowOrder?.[sec];
+  if(!pins) return list;
+  const isPinned=e=>e[1].active!==false && Number.isInteger(pins[e[0]]);
+  const act=list.filter(e=>e[1].active!==false);
+  const pinned=act.filter(isPinned).sort((a,b)=>pins[a[0]]-pins[b[0]]);
+  if(!pinned.length) return list;
+  const out=Array(act.length).fill(null);
+  let last=-1;
+  pinned.forEach((e,j)=>{ last=Math.min(Math.max(pins[e[0]],last+1), act.length-(pinned.length-j)); out[last]=e; });
+  const autos=act.filter(e=>!isPinned(e));
+  for(let i=0;i<out.length;i++) if(!out[i]) out[i]=autos.shift();
+  // inativos (histórico) entram antes do próximo nome automático em ordem alfabética, sem ocupar posição
+  const az=new Map(list.map((e,i)=>[e[0],i]));
+  list.filter(e=>e[1].active===false).forEach(e=>{
+    const k=out.findIndex(o=>!isPinned(o) && az.get(o[0])>az.get(e[0]));
+    out.splice(k<0?out.length:k,0,e);
+  });
+  return out;
+}
+function rowOrderMembers(sec){
+  return sectionRows(sec,usersAZ().filter(([,u])=>u.role==='emp'&&u.section===sec&&!u.isVisitor&&u.active!==false));
+}
+// mantém a posição ao trocar o usuário (login); solta ao mudar de área ou remover
+function rowOrderSyncEmp(oldId,newId){
+  if(!state.rowOrder||!oldId) return;
+  Object.entries(state.rowOrder).forEach(([sec,pins])=>{
+    if(!(oldId in pins)) return;
+    const pos=pins[oldId]; delete pins[oldId];
+    if(newId && state.users[newId]?.section===sec) pins[newId]=pos;
+  });
+}
+let ordOpenSec=null;
+function closeRowOrder(){
+  document.getElementById('ord-panel')?.remove();
+  document.removeEventListener('pointerdown',ordOutside,true);
+  document.removeEventListener('keydown',ordEsc);
+}
+function ordOutside(e){ if(!e.target.closest('#ord-panel,#btn-roworder')) closeRowOrder(); }
+function ordEsc(e){ if(e.key==='Escape') closeRowOrder(); }
+function toggleRowOrder(){
+  if(document.getElementById('ord-panel')){ closeRowOrder(); return; }
+  if(!isAdmin()) return;
+  const p=document.createElement('div');
+  p.id='ord-panel';
+  document.body.appendChild(p);
+  ordPlace();
+  ordOpenSec=null;
+  renderRowOrder();
+  document.addEventListener('pointerdown',ordOutside,true);
+  document.addEventListener('keydown',ordEsc);
+}
+// abre logo abaixo do botão (que pode mudar de lugar quando a barra é redesenhada)
+function ordPlace(){
+  const p=document.getElementById('ord-panel'), btn=document.getElementById('btn-roworder'); if(!p||!btn) return;
+  const b=btn.getBoundingClientRect(), vw=document.documentElement.clientWidth, vh=window.innerHeight, w=Math.min(340,vw-16);
+  const top=Math.max(8,Math.min(b.bottom+6,vh-Math.min(300,vh-16)-8));
+  p.style.cssText=`width:${w}px;left:${Math.max(8,Math.min(b.left,vw-w-8))}px;top:${top}px;max-height:${vh-top-8}px`;
+}
+function renderRowOrder(){
+  const p=document.getElementById('ord-panel'); if(!p) return;
+  const top=p.scrollTop;
+  p.innerHTML=`<div class="ord-help">✓ marcado: ordem alfabética automática.<br>Desmarcado: arraste pela setinha até a posição que quiser.</div>`+
+    state.sections.map((sec,si)=>{
+      const mem=rowOrderMembers(sec); if(!mem.length) return '';
+      const pins=state.rowOrder?.[sec]||{}, open=ordOpenSec===sec;
+      const nMan=mem.filter(([id])=>Number.isInteger(pins[id])).length;
+      return `<button class="ord-area${open?' open':''}" aria-expanded="${open}" onclick="ordToggleArea(${si})"><span>${open?'▾':'▸'}</span>${escHtml(sec)}<small>${mem.length} pessoa${mem.length>1?'s':''}${nMan?` · ${nMan} manual`:''}</small></button>`+
+        (open?`<div id="ord-list">${mem.map(([id,u])=>{
+          const man=Number.isInteger(pins[id]);
+          return `<div class="ord-row${man?' manual':''}" data-id="${escHtml(id)}"><label><input type="checkbox" ${man?'':'checked'} onchange="ordSetAuto(this)"/>${escHtml(u.name)}</label>${man?`<button class="ord-handle" aria-label="Mover ${escHtml(u.name)}" title="Clique e arraste" onpointerdown="ordDragStart(event)" onkeydown="ordKey(event)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M12 3L8 7m4-4l4 4M12 21l-4-4m4 4l4-4"/></svg></button>`:''}</div>`;
+        }).join('')}</div>`:'');
+    }).join('');
+  p.scrollTop=top;
+}
+function ordToggleArea(si){ const s=state.sections[si]; ordOpenSec=ordOpenSec===s?null:s; renderRowOrder(); }
+function ordIds(){ return [...document.querySelectorAll('#ord-list .ord-row')].map(x=>x.dataset.id); }
+function ordSave(){
+  if(state.rowOrder&&!Object.keys(state.rowOrder[ordOpenSec]||{}).length) delete state.rowOrder[ordOpenSec];
+  saveState(); renderRowOrder(); renderSchedule(); ordPlace();
+}
+function ordSetAuto(cb){
+  const id=cb.closest('.ord-row').dataset.id, pos=ordIds().indexOf(id);
+  state.rowOrder=state.rowOrder||{};
+  const pins=state.rowOrder[ordOpenSec]=state.rowOrder[ordOpenSec]||{};
+  if(cb.checked) delete pins[id]; else pins[id]=pos;
+  ordSave();
+}
+// grava a posição atual, na lista, de todos os que estão em modo manual
+function ordCommit(){
+  const pins=state.rowOrder?.[ordOpenSec]; if(!pins) { renderRowOrder(); return; }
+  ordIds().forEach((id,i)=>{ if(Number.isInteger(pins[id])) pins[id]=i; });
+  ordSave();
+}
+function ordKey(e){
+  if(e.key!=='ArrowUp'&&e.key!=='ArrowDown') return;
+  e.preventDefault();
+  const row=e.currentTarget.closest('.ord-row'), id=row.dataset.id;
+  if(e.key==='ArrowUp'&&row.previousElementSibling) row.previousElementSibling.before(row);
+  else if(e.key==='ArrowDown'&&row.nextElementSibling) row.nextElementSibling.after(row);
+  else return;
+  ordCommit();
+  [...document.querySelectorAll('#ord-list .ord-row')].find(x=>x.dataset.id===id)?.querySelector('.ord-handle')?.focus();
+}
+function ordDragStart(e){
+  if(e.button) return;
+  e.preventDefault();
+  const h=e.currentTarget, row=h.closest('.ord-row'), panel=document.getElementById('ord-panel'), pid=e.pointerId, before=ordIds().join();
+  row.classList.add('drag');
+  try{ h.setPointerCapture(pid); }catch(_){}
+  const move=ev=>{
+    if(ev.pointerId!==pid) return;
+    const pr=panel.getBoundingClientRect();
+    if(ev.clientY>pr.bottom-36) panel.scrollTop+=10; else if(ev.clientY<pr.top+36) panel.scrollTop-=10;
+    // move os vizinhos, nunca a linha arrastada: assim o toque no iPhone não se perde
+    let n;
+    while((n=row.nextElementSibling)&&ev.clientY>n.getBoundingClientRect().top+n.offsetHeight/2) row.before(n);
+    while((n=row.previousElementSibling)&&ev.clientY<n.getBoundingClientRect().top+n.offsetHeight/2) row.after(n);
+  };
+  const end=ev=>{
+    if(ev.pointerId!==pid) return;
+    window.removeEventListener('pointermove',move);
+    window.removeEventListener('pointerup',end);
+    window.removeEventListener('pointercancel',end);
+    row.classList.remove('drag');
+    if(ev.type==='pointercancel') renderRowOrder();
+    else if(ordIds().join()!==before) ordCommit();
+  };
+  window.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',end);
+  window.addEventListener('pointercancel',end);
+}
 function renderSchedule(){
   const wk=getWeekKey(weekOffset);
   const dates=getWeekDates(weekOffset);
@@ -1854,6 +2001,7 @@ function renderSchedule(){
         Snapshot
       </button>
       <button class="btn" onclick="openSwapRowsModal()" style="border-color:var(--gray5);gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/></svg> Trocar linhas</button>
+      <button class="btn" id="btn-roworder" onclick="toggleRowOrder()" aria-haspopup="true" style="border-color:var(--gray5);gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M4 9V4m0 0L2 6m2-2l2 2"/><path d="M4 15v5m0 0l2-2m-2 2l-2-2"/></svg> Organizar linhas ▾</button>
       <button class="btn btn-green" onclick="publishSchedule()">✓ Publicar schedule</button>
       ${refreshBtn}
     `;
@@ -1931,7 +2079,7 @@ function renderSchedule(){
   // body — grouped by section
   let body='';
   state.sections.forEach(sec=>{
-    const emps=usersAZ().filter(([id,u])=>u.role==='emp'&&u.section===sec&&!u.isVisitor&&(u.active!==false||(isAdm&&state.published?.[wk]&&(state.schedules?.[wk]?.[id]||[]).some(s=>s&&s.start))));
+    const emps=sectionRows(sec,usersAZ().filter(([id,u])=>u.role==='emp'&&u.section===sec&&!u.isVisitor&&(u.active!==false||(isAdm&&state.published?.[wk]&&(state.schedules?.[wk]?.[id]||[]).some(s=>s&&s.start)))));
     if(!emps.length) return;
     // section row with day dates inline
     body+=`<tr class="section-row">
@@ -2647,7 +2795,7 @@ function shareWhatsApp(){
   msg+=`📅 *${fmtWeekLabel(weekOffset)}*\n\n`;
 
   state.sections.forEach(sec=>{
-    const emps=usersAZ().filter(([,u])=>u.role==='emp'&&u.section===sec);
+    const emps=sectionRows(sec,usersAZ().filter(([,u])=>u.role==='emp'&&u.section===sec));
     if(!emps.length) return;
     let secLines='';
     emps.forEach(([id,u])=>{
@@ -2856,6 +3004,7 @@ function saveEmployee(){
   }
   state.users[user]={name,pass,role:'emp',section:isVisitorFlag?'':section,extraRoles,isAdmin:isAdminFlag,isVisitor:isVisitorFlag,active:isActiveFlag,phone,email,birthday};
   if(editingEmpId&&editingEmpId!==user) delete state.users[editingEmpId];
+  rowOrderSyncEmp(editingEmpId,user);
   saveState();
   closeModal('modal-emp');
   renderTeam();
@@ -2865,6 +3014,7 @@ function saveEmployee(){
 function removeEmployee(id){
   if(!confirm(`Remover ${state.users[id].name}?`)) return;
   delete state.users[id];
+  rowOrderSyncEmp(id,null);
   saveState();
   renderTeam();
   showToast('Funcionário removido');
@@ -2991,6 +3141,7 @@ function saveSection(){
   if(editingSectionIdx!==null){
     const old=state.sections[editingSectionIdx];
     state.sections[editingSectionIdx]=name;
+    if(old!==name&&state.rowOrder?.[old]){ state.rowOrder[name]=state.rowOrder[old]; delete state.rowOrder[old]; }
     // update users that had this section
     Object.values(state.users).forEach(u=>{
       if(u.section===old) u.section=name;
