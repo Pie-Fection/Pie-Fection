@@ -115,6 +115,16 @@ td.shift-double{background:#EBF7F0!important}
 td.shift-cross{background:#FEF5E7!important}
 
 /* ── MODALS ── */
+.split-row{padding:12px 0;border-top:1px solid var(--gray3)}
+.split-name{font-size:14px;font-weight:700;color:var(--gray9);margin-bottom:8px}
+.split-name small{font-weight:400;color:var(--gray6)}
+.split-opts{display:flex;gap:8px}
+.split-opt{flex:1;cursor:pointer;position:relative}
+.split-opt input{position:absolute;opacity:0}
+.split-opt span{display:block;text-align:center;padding:11px 8px;border:1.5px solid var(--gray4);border-radius:var(--radius);font-size:13px;font-weight:600;color:var(--gray8);background:#fff}
+.split-opt input:checked+span{border-color:#E74C3C;background:#E74C3C;color:#fff}
+.split-opt input:focus-visible+span{outline:2px solid var(--gray8);outline-offset:2px}
+.split-both{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--gray7);margin-top:8px;cursor:pointer}
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:500;align-items:flex-end;justify-content:center}
 .modal-overlay.open{display:flex}
 .modal{background:#fff;border-radius:20px 20px 0 0;padding:20px 20px 32px;width:100%;max-width:500px;max-height:92vh;overflow-y:auto;box-shadow:0 -4px 32px rgba(0,0,0,.2)}
@@ -855,6 +865,18 @@ td.shift-cross{background:#FEF5E7!important}
 </div>
 
 <!-- ══════════ MODAL: SECTION ══════════ -->
+<div class="modal-overlay" id="modal-split">
+  <div class="modal">
+    <div class="modal-title" id="split-title"></div>
+    <div class="modal-sub" id="split-sub"></div>
+    <div id="split-list"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('modal-split')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveSplitSection()">Separar</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-section">
   <div class="modal">
     <div style="width:40px;height:4px;border-radius:2px;background:var(--gray4);margin:0 auto 16px"></div>
@@ -1247,7 +1269,9 @@ function feedAudience(channel, excludeId){
     return u.role==='emp' && (!channel || channel==='all' || u.section===channel);
   }).map(([id])=>id);
 }
-function areaMates(sec, exceptUid){ return Object.entries(state.users).filter(([id,u])=>id!==exceptUid && u.role==='emp' && u.active!==false && !u.isVisitor && (u.section===sec||(u.extraRoles||[]).includes(sec))).map(([id])=>id); }
+// true se o funcionário é da área (principal ou extra). Área antiga já dividida vale para as duas novas.
+function inArea(u, sec){ const secs=[sec,...(state.sectionSplits?.[sec]||[])]; return !!u && [u.section,...(u.extraRoles||[])].some(x=>x&&secs.includes(x)); }
+function areaMates(sec, exceptUid){ return Object.entries(state.users).filter(([id,u])=>id!==exceptUid && u.role==='emp' && u.active!==false && !u.isVisitor && inArea(u,sec)).map(([id])=>id); }
 function sectionMates(uid){ const sec=state.users[uid]?.section; return Object.entries(state.users).filter(([id,u])=>id!==uid && u.role==='emp' && u.active!==false && !u.isVisitor && u.section===sec).map(([id])=>id); }
 function nameOf(id){ return state.users[id]?.name || ''; }
 function sendPushToAdmin(title, body, type){ pushToUsers(adminIds(currentUser?.id), type||'a_requests', title, body); }
@@ -2243,7 +2267,10 @@ function openShiftModal(empId, dayIdx){
     document.getElementById('m-end').value=existing.end;
     document.getElementById('m-double').checked=!!existing.double;
     document.getElementById('m-cross').checked=!!existing.cross;
-    if(existing.section) document.getElementById('m-section').value=existing.section;
+    if(existing.section){
+      if(!state.sections.includes(existing.section)) ssel.add(new Option(existing.section,existing.section));
+      ssel.value=existing.section;
+    }
     updateCheckboxStyle('double-row','m-double');
     updateCheckboxStyle('cross-row','m-cross');
   } else {
@@ -2408,6 +2435,7 @@ function undoApply(entry, which){
       else state.schedules[p.wk][id] = JSON.parse(JSON.stringify(p[which][id]));
     });
   });
+  [entry,...(entry.extra||[])].forEach(p=>Object.keys(p[which]).forEach(id=>fixShiftAreas(state.schedules[p.wk]?.[id],id)));
   // pedidos de folga criados/removidos/alterados (OFF manual)
   (entry.reqs||[]).forEach(c=>{
     const _o = c.bf || c.af;
@@ -3043,6 +3071,7 @@ function renderSettings(){
     shtml+=`<div class="preset-item" onclick="openEditSection(${i})" style="cursor:pointer" title="Clique para editar">
       <span class="preset-time">${s}</span>
       <span style="font-size:11px;color:var(--gray6);margin-left:auto;margin-right:8px">✏️</span>
+      ${splitParts(s)?`<button class="btn btn-sm" style="flex-shrink:0" onclick="event.stopPropagation();openSplitSection(${i})">Separar</button>`:''}
       <button class="btn btn-sm" style="color:#C0392B;flex-shrink:0" onclick="event.stopPropagation();removeSection(${i})">✕</button>
     </div>`;
   });
@@ -3166,6 +3195,67 @@ function removeSection(i){
   renderSettings();
 }
 
+// ── Separar uma área "A / B" em duas ──────────
+// Pizza sempre acima de Oven; outras combinações seguem a ordem do nome.
+function splitParts(name){
+  const p=String(name).split('/').map(x=>x.trim()).filter(Boolean);
+  if(p.length!==2||p[0]===p[1]) return null;
+  return /^pizza$/i.test(p[1]) ? [p[1],p[0]] : p;
+}
+let splitSec=null;
+function splitMembers(){ return usersAZ().filter(([,u])=>u.role==='emp'&&u.section===splitSec&&!u.isVisitor); }
+function openSplitSection(i){
+  splitSec=state.sections[i];
+  const [a,b]=splitParts(splitSec);
+  document.getElementById('split-title').textContent=`Separar ${a} e ${b}`;
+  document.getElementById('split-sub').textContent=`Escolha a área de cada pessoa. ${a} fica acima de ${b} na escala.`;
+  const opt=(id,k,lab)=>`<label class="split-opt"><input type="radio" name="split-${escHtml(id)}" value="${k}"/><span>${escHtml(lab)}</span></label>`;
+  document.getElementById('split-list').innerHTML=splitMembers().map(([id,u])=>
+    `<div class="split-row" data-id="${escHtml(id)}"><div class="split-name">${escHtml(u.name)}${u.active===false?' <small>(inativo)</small>':''}</div>
+      <div class="split-opts">${opt(id,0,a)}${opt(id,1,b)}</div>
+      <label class="split-both"><input type="checkbox"/> também trabalha na outra área</label></div>`).join('')
+    || '<div class="modal-sub">Ninguém tem esta área como principal.</div>';
+  openModal('modal-split');
+}
+// turno normal (não é cobertura) sempre leva a área principal atual da pessoa
+function fixShiftAreas(days,id){
+  const sec=state.users[id]?.section;
+  if(sec) Object.values(days||{}).forEach(s=>{ if(s&&!s.cross&&state.sectionSplits?.[s.section]) s.section=sec; });
+}
+function saveSplitSection(){
+  const old=splitSec, idx=state.sections.indexOf(old), parts=splitParts(old);
+  if(idx<0||!parts){ closeModal('modal-split'); renderSettings(); return; }
+  const picks={};
+  document.querySelectorAll('#split-list .split-row').forEach(r=>{
+    const c=r.querySelector('input[type=radio]:checked');
+    if(c) picks[r.dataset.id]={main:parts[+c.value],other:parts[1-c.value],both:r.querySelector('.split-both input').checked};
+  });
+  const missing=splitMembers().filter(([id])=>!picks[id]).map(([,u])=>u.name);
+  if(missing.length){ showToast('Falta escolher: '+missing.join(', ')); return; }
+  const order=rowOrderMembers(old).map(([id])=>id), pins=state.rowOrder?.[old]||{};
+  // pessoas: quem tinha a área como extra continua podendo trabalhar nas duas
+  Object.entries(state.users).forEach(([id,u])=>{
+    let ex=(u.extraRoles||[]).flatMap(r=>r===old?parts:[r]);
+    if(picks[id]){ u.section=picks[id].main; if(picks[id].both) ex.push(picks[id].other); }
+    if(u.extraRoles||ex.length) u.extraRoles=[...new Set(ex)].filter(r=>r!==u.section);
+  });
+  // áreas: as duas novas entram no lugar da antiga
+  state.sections=state.sections.flatMap(s=>s===old?parts:parts.includes(s)?[]:[s]);
+  state.sectionSplits={...(state.sectionSplits||{}),[old]:parts};
+  // posições manuais de "Organizar linhas"
+  if(state.rowOrder?.[old]){
+    parts.forEach(sec=>order.filter(id=>state.users[id].section===sec).forEach((id,i)=>{
+      if(Number.isInteger(pins[id])) (state.rowOrder[sec]=state.rowOrder[sec]||{})[id]=i;
+    }));
+    delete state.rowOrder[old];
+  }
+  Object.values(state.schedules||{}).forEach(wk=>Object.entries(wk||{}).forEach(([id,days])=>fixShiftAreas(days,id)));
+  saveState();
+  closeModal('modal-split');
+  renderSettings();
+  showToast(`${parts[0]} e ${parts[1]} separados`);
+}
+
 // ══════════════════════════════════════════════
 //  MODAL HELPERS
 // ══════════════════════════════════════════════
@@ -3210,7 +3300,7 @@ function getMyNotifs(){
   const swapNotifs = swaps.filter(s=>{
     if(isAdmin()) return true;
     if(s.requesterId===uid) return true;
-    if(s.type==='open' && (state.users[uid]?.section===(s.openSection||state.users[s.requesterId]?.section) || (state.users[uid]?.extraRoles||[]).includes(s.openSection||state.users[s.requesterId]?.section))) return true;
+    if(s.type==='open' && inArea(state.users[uid], s.openSection||state.users[s.requesterId]?.section)) return true;
     if(s.type==='direct' && s.targetId===uid) return true;
     return false;
   });
@@ -3226,7 +3316,7 @@ function bellTotal(){
   const pendingSwaps = (state.swaps||[]).filter(s=>{
     if(isAdmin()) return s.status==='pending'||s.status==='accepted';
     // employee: notified when they are target (pending) OR requester (approved/rejected)
-    const isTarget = (s.targetId===currentUser.id||(s.type==='open' && (state.users[currentUser.id]?.section===(s.openSection||state.users[s.requesterId]?.section) || (state.users[currentUser.id]?.extraRoles||[]).includes(s.openSection||state.users[s.requesterId]?.section)))) && s.status==='pending';
+    const isTarget = (s.targetId===currentUser.id||(s.type==='open' && inArea(state.users[currentUser.id], s.openSection||state.users[s.requesterId]?.section))) && s.status==='pending';
     const isRequesterDone = s.requesterId===currentUser.id && (s.status==='approved'||s.status==='rejected');
     const isResponderDone = s.responderId===currentUser.id && s.status==='approved';
     return isTarget || isRequesterDone || isResponderDone;
@@ -3860,7 +3950,7 @@ function feedCanSee(p){
   if(p.status==='pending') return isAdmin() || p.authorId===currentUser.id;
   if(p.status==='rejected') return !isAdmin() && p.authorId===currentUser.id;
   if(isAdmin()) return true;
-  return !p.channel || p.channel==='all' || feedMySections().includes(p.channel);
+  return !p.channel || p.channel==='all' || inArea(state.users[currentUser.id], p.channel);
 }
 function feedAgo(ts){
   const m = Math.floor((Date.now()-ts)/60000);
@@ -4963,7 +5053,7 @@ function coverMark(shift, fromId, toId){
   if(!shift||!shift.start) return null;
   const area = shift.section || state.users[fromId]?.section;
   const to = state.users[toId]||{};
-  const own = !area || to.section===area || (to.extraRoles||[]).includes(area);
+  const own = !area || inArea(to, area);
   const out = {...shift};
   if(own){ out.cross=false; if(area) out.section=area; }
   else { out.cross=true; out.section=area; }
