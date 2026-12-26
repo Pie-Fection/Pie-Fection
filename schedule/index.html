@@ -1808,6 +1808,8 @@ function calcEmployeeWeekStats(empShifts){
 
 function changeWeek(d){ weekOffset+=d; renderSchedule(); }
 
+// Funcionários em ordem alfabética (ignora acentos e maiúsculas) — base de todas as listas por área
+function usersAZ(){ return Object.entries(state.users).sort((a,b)=>String(a[1].name||'').trim().localeCompare(String(b[1].name||'').trim(),'pt',{sensitivity:'base'})); }
 function renderSchedule(){
   const wk=getWeekKey(weekOffset);
   const dates=getWeekDates(weekOffset);
@@ -1929,7 +1931,7 @@ function renderSchedule(){
   // body — grouped by section
   let body='';
   state.sections.forEach(sec=>{
-    const emps=Object.entries(state.users).filter(([id,u])=>u.role==='emp'&&u.section===sec&&!u.isVisitor&&(u.active!==false||(isAdm&&state.published?.[wk]&&(state.schedules?.[wk]?.[id]||[]).some(s=>s&&s.start))));
+    const emps=usersAZ().filter(([id,u])=>u.role==='emp'&&u.section===sec&&!u.isVisitor&&(u.active!==false||(isAdm&&state.published?.[wk]&&(state.schedules?.[wk]?.[id]||[]).some(s=>s&&s.start))));
     if(!emps.length) return;
     // section row with day dates inline
     body+=`<tr class="section-row">
@@ -2645,7 +2647,7 @@ function shareWhatsApp(){
   msg+=`📅 *${fmtWeekLabel(weekOffset)}*\n\n`;
 
   state.sections.forEach(sec=>{
-    const emps=Object.entries(state.users).filter(([,u])=>u.role==='emp'&&u.section===sec);
+    const emps=usersAZ().filter(([,u])=>u.role==='emp'&&u.section===sec);
     if(!emps.length) return;
     let secLines='';
     emps.forEach(([id,u])=>{
@@ -2686,7 +2688,7 @@ function renderTeam(){
     ? `${inactiveCount} inativo${inactiveCount!==1?'s':''}`
     : `${activeCount} ativo${activeCount!==1?'s':''} · ${inactiveCount} inativo${inactiveCount!==1?'s':''}`;
 
-  let emps=Object.entries(state.users).filter(([,u])=>
+  let emps=usersAZ().filter(([,u])=>
     u.role==='emp' && (teamFilter==='inactive' ? u.active===false : u.active!==false)
   );
   if(query){
@@ -4481,7 +4483,7 @@ function renderRequestShiftList(){
   requestShiftTargetId = null;
   const area = document.getElementById('req-shift-area').value;
   const sched = getSchedule(wk);
-  const colleagues = Object.entries(state.users)
+  const colleagues = usersAZ()
     .filter(([id,u]) => u.role==='emp' && id!==currentUser.id &&
       u.active!==false && !u.isVisitor && (u.section===area||(u.extraRoles||[]).includes(area)))
     .map(([id,u]) => {
@@ -4611,7 +4613,7 @@ function openSwapModal(empId, dayIdx){
 function fillSwapColleagues(){
   const empId = swapShiftContext?.empId; if(!empId) return;
   const area = document.getElementById('swap-area').value;
-  const colleagues = Object.entries(state.users)
+  const colleagues = usersAZ()
     .filter(([id,u])=>u.role==='emp'&&id!==empId&&u.active!==false&&!u.isVisitor&&(u.section===area||(u.extraRoles||[]).includes(area)))
     .map(([id,u])=>`<option value="${id}">${u.name} (${u.section})</option>`).join('');
   document.getElementById('swap-target').innerHTML=colleagues||`<option value="">Nenhum colega nessa área</option>`;
@@ -5512,7 +5514,7 @@ async function manualRefresh(){
 //  SWAP ROWS
 // ══════════════════════════════════════════════
 function openSwapRowsModal(){
-  const emps=Object.entries(state.users).filter(([,u])=>u.role==='emp');
+  const emps=usersAZ().filter(([,u])=>u.role==='emp');
   const opts=emps.map(([id,u])=>`<option value="${id}">${u.name} (${u.section})</option>`).join('');
   document.getElementById('swap-row-emp1').innerHTML=opts;
   document.getElementById('swap-row-emp2').innerHTML=opts;
