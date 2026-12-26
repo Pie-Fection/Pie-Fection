@@ -5,7 +5,7 @@ self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json(); } catch { /* aviso sem texto */ }
   e.waitUntil((async () => {
     try { if (d.n) await self.navigator.setAppBadge(d.n); } catch { /* sem número no ícone */ }
-    await self.registration.showNotification(d.title || 'PF Drivers', { body: d.body || 'Você tem uma mensagem nova.', icon: 'icon.png', badge: 'icon.png', tag: 'chat-' + d.driver, renotify: true, data: { driver: d.driver || '' } });
+    await self.registration.showNotification(d.title || 'PF Drivers', { body: d.body || 'Você tem uma mensagem nova.', icon: 'icon.png', badge: 'icon.png', tag: d.tag || 'chat-' + d.driver, renotify: true, data: { driver: d.driver || '' } });
   })());
 });
 self.addEventListener('notificationclick', e => {
