@@ -30,9 +30,11 @@ window.PFAuth = (()=>{
     await auth().setPersistence(keep ? P().LOCAL : P().SESSION);
     try{ await auth().signInWithEmailAndPassword(email, pass); }
     catch(e){ throw retryable(e) ? e : err('pf/wrong', e.code); }
-    const m = await member();
+    let m = await member();
+    if(!m) m = await finishPending();
     if(!m || !auth().currentUser.emailVerified){
-      const code = m ? 'pf/unverified' : 'pf/inactive';
+      const u = auth().currentUser, code = !u.emailVerified && (m || pending()) ? 'pf/unverified' : 'pf/inactive';
+      if(code === 'pf/unverified') await sendVerification().catch(()=>{});
       await auth().signOut();
       throw err(code);
     }
@@ -42,8 +44,8 @@ window.PFAuth = (()=>{
   function loginMessage(e){
     if(e.code === 'pf/not-email') return 'Entre com o seu email.';
     if(e.code === 'pf/wrong') return 'Email ou senha incorretos.';
-    if(e.code === 'pf/unverified') return 'Confirme o seu email antes de entrar.';
-    if(e.code === 'pf/inactive') return 'Este email não tem acesso ativo. Termine o cadastro pelo link da equipe ou fale com o manager.';
+    if(e.code === 'pf/unverified') return 'Falta confirmar o seu email. Toque no link que mandamos (olhe no spam) e entre de novo.';
+    if(e.code === 'pf/inactive') return 'Falta terminar o seu cadastro: abra de novo o link que o manager mandou no grupo e use este mesmo email e senha. Se já fez isso, fale com o manager.';
     if(e.code === 'auth/too-many-requests') return 'Muitas tentativas. Espere alguns minutos.';
     return 'Sem conexão com o servidor. Tente de novo.';
   }
@@ -81,6 +83,21 @@ window.PFAuth = (()=>{
 
   // ── Primeiro acesso: criar conta → confirmar email → usar o convite ──
   // Também serve para quem parou no meio: com o mesmo email e senha, continua de onde estava.
+  // O nome escolhido e o convite ficam no perfil da própria conta. Assim, quem confirmou
+  // o email e fechou a página termina o cadastro só fazendo login. As regras do banco
+  // continuam conferindo o convite, então mexer nisso não dá acesso a ninguém.
+  function pending(){
+    const m = /^convite:([A-Za-z0-9]{20}):([a-z0-9._-]{1,40})$/.exec(auth().currentUser?.displayName || '');
+    return m && {code:m[1], user:m[2]};
+  }
+  async function finishPending(){
+    const p = pending();
+    if(!p || !(await emailConfirmed())) return null;
+    try{ return await claim(p.code, p.user); }
+    catch(e){ if(e.code === 'pf/claimed') return null; throw e; }
+  }
+  const setPending = (code, user)=>auth().currentUser.updateProfile({displayName:'convite:' + code + ':' + user});
+
   async function signUp(email, pass){
     email = normEmail(email);
     await auth().setPersistence(P().SESSION);
@@ -149,5 +166,5 @@ window.PFAuth = (()=>{
   }
 
   return {OWNER, validEmail, validUser, normEmail, login, loginMessage, member, ready, passwordProblem, changePassword, changeEmail, sendReset,
-          signUp, sendVerification, emailConfirmed, claim, readInvite, createInvite, hasAccess, newLink, setAccess, revoke};
+          signUp, setPending, sendVerification, emailConfirmed, claim, readInvite, createInvite, hasAccess, newLink, setAccess, revoke};
 })();

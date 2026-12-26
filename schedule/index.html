@@ -358,8 +358,8 @@ td.shift-cross{background:#FEF5E7!important}
         <button class="login-submit" id="inv-btn" onclick="inviteSignUp()">Continuar</button>
       </div>
       <div id="inv-verify" style="display:none">
-        <p style="font-size:15px;color:var(--gray9);margin-bottom:12px;line-height:1.5">Mandamos um link para <strong id="inv-mail"></strong>. Abra o email, toque no link e volte aqui.</p>
-        <p style="font-size:14px;color:var(--gray7);margin-bottom:16px;line-height:1.45">Não chegou? Olhe também no spam. Seu acesso só é liberado depois disso.</p>
+        <p style="font-size:15px;color:var(--gray9);margin-bottom:12px;line-height:1.5">Mandamos um link para <strong id="inv-mail"></strong>. Abra o email e toque no link. <strong>Depois volte aqui e toque em "Já confirmei"</strong> para terminar.</p>
+        <p style="font-size:14px;color:var(--gray7);margin-bottom:16px;line-height:1.45">Não chegou? Olhe também no spam. Se esta página fechar, entre no app com este email e a senha que você criou.</p>
         <button class="login-submit" id="inv-ok" onclick="inviteConfirm()">Já confirmei</button>
         <button type="button" onclick="inviteResend()" style="display:block;margin:10px auto 0;min-height:44px;background:none;border:none;color:var(--gray7);font-size:14px;cursor:pointer;text-decoration:underline">Mandar de novo</button>
         <button type="button" onclick="inviteRestart()" style="display:block;margin:0 auto;min-height:44px;background:none;border:none;color:var(--gray7);font-size:14px;cursor:pointer;text-decoration:underline">Corrigir nome ou email</button>
@@ -1726,6 +1726,7 @@ function inviteSignUp(){
   if(p!==_inv('pass2').value) return inviteFail('As senhas não coincidem.');
   return _invRun('btn', async ()=>{
     await PFAuth.signUp(email,p);
+    await PFAuth.setPending(_invite.code,user);
     sessionStorage.setItem('pf_invite_user',user);
     _inv('mail').textContent=email;
     if(await PFAuth.emailConfirmed()) return inviteFinish();
