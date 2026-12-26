@@ -316,6 +316,8 @@ td.shift-cross{background:#FEF5E7!important}
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script src="pf-auth.js"></script>
   <script>
     const firebaseConfig = {
       apiKey: "AIzaSyBrXV0Pph8yvDSakjCxYjx5CTjE6B53_XE",
@@ -340,11 +342,37 @@ td.shift-cross{background:#FEF5E7!important}
       <p style="font-size:12px;color:var(--gray6);margin-top:4px">Shift Schedule</p>
     </div>
 
+    <!-- PRIMEIRO ACESSO: link do grupo -->
+    <div id="login-invite" style="display:none">
+      <div id="inv-form">
+        <p style="font-size:14px;color:var(--gray7);margin-bottom:12px;line-height:1.45">Primeiro acesso: escolha o seu nome, informe o seu email e crie uma senha.</p>
+        <p style="font-size:14px;color:#7A4100;background:#FEF3E0;border-radius:10px;padding:10px 12px;margin-bottom:16px;line-height:1.45"><strong>O email é obrigatório.</strong> Sem um email confirmado, você perde o acesso ao Shift Schedule.</p>
+        <div class="form-group"><label class="form-label" for="inv-user">Seu nome</label>
+          <select class="form-input" id="inv-user"></select></div>
+        <div class="form-group"><label class="form-label" for="inv-email">Seu email</label>
+          <input class="form-input" id="inv-email" type="email" placeholder="voce@email.com" autocomplete="username" autocapitalize="none"/></div>
+        <div class="form-group"><label class="form-label" for="inv-pass">Senha nova (6 números)</label>
+          <input class="form-input" id="inv-pass" type="password" inputmode="numeric" autocomplete="new-password"/></div>
+        <div class="form-group"><label class="form-label" for="inv-pass2">Repita a senha</label>
+          <input class="form-input" id="inv-pass2" type="password" inputmode="numeric" autocomplete="new-password"/></div>
+        <button class="login-submit" id="inv-btn" onclick="inviteSignUp()">Continuar</button>
+      </div>
+      <div id="inv-verify" style="display:none">
+        <p style="font-size:15px;color:var(--gray9);margin-bottom:12px;line-height:1.5">Mandamos um link para <strong id="inv-mail"></strong>. Abra o email, toque no link e volte aqui.</p>
+        <p style="font-size:14px;color:var(--gray7);margin-bottom:16px;line-height:1.45">Não chegou? Olhe também no spam. Seu acesso só é liberado depois disso.</p>
+        <button class="login-submit" id="inv-ok" onclick="inviteConfirm()">Já confirmei</button>
+        <button type="button" onclick="inviteResend()" style="display:block;margin:10px auto 0;min-height:44px;background:none;border:none;color:var(--gray7);font-size:14px;cursor:pointer;text-decoration:underline">Mandar de novo</button>
+        <button type="button" onclick="inviteRestart()" style="display:block;margin:0 auto;min-height:44px;background:none;border:none;color:var(--gray7);font-size:14px;cursor:pointer;text-decoration:underline">Corrigir nome ou email</button>
+      </div>
+      <p class="login-error" id="inv-error"></p>
+      <button type="button" onclick="inviteClose()" id="inv-skip" style="display:block;margin:10px auto 0;min-height:44px;background:none;border:none;color:var(--gray6);font-size:14px;cursor:pointer;text-decoration:underline">Já tenho acesso</button>
+    </div>
+
     <!-- STEP 1: credentials -->
     <div id="login-step1">
       <div class="form-group">
-        <label class="form-label">Usuário</label>
-        <input class="form-input" id="li-user" type="text" placeholder="seu.nome" autocomplete="username"/>
+        <label class="form-label" for="li-user">Email</label>
+        <input class="form-input" id="li-user" type="email" placeholder="voce@email.com" autocomplete="username" autocapitalize="none"/>
       </div>
       <div class="form-group">
         <label class="form-label">Senha</label>
@@ -361,7 +389,8 @@ td.shift-cross{background:#FEF5E7!important}
         <button type="button" class="login-submit" id="fid-btn" onclick="faceIdLogin()" style="background:var(--gray9)">🔐 Entrar com Face ID</button>
         <button type="button" onclick="faceIdDisable()" style="background:none;border:none;color:var(--gray6);font-size:12px;margin-top:8px;cursor:pointer;text-decoration:underline">Desativar Face ID neste aparelho</button>
       </div>
-      <p class="login-error" id="li-error">Usuário ou senha incorretos.</p>
+      <p class="login-error" id="li-error"></p>
+      <button type="button" onclick="forgotPassword()" style="display:block;margin:12px auto 0;min-height:44px;background:none;border:none;color:var(--gray7);font-size:14px;cursor:pointer;text-decoration:underline">Esqueci minha senha</button>
     </div>
 
     <!-- STEP 2: role choice (only for isAdmin users) -->
@@ -781,11 +810,12 @@ td.shift-cross{background:#FEF5E7!important}
     </div>
     <div class="field">
       <label>Usuário (login)</label>
-      <input type="text" id="em-user" placeholder="ex: maria"/>
+      <input type="text" id="em-user" placeholder="ex: maria" autocapitalize="none" autocorrect="off"/>
     </div>
     <div class="field">
-      <label>Senha</label>
-      <input type="text" id="em-pass" placeholder="ex: 1234"/>
+      <label>Acesso</label>
+      <div id="em-access-hint" style="font-size:13px;color:var(--gray7);line-height:1.45"></div>
+      <button type="button" class="btn btn-sm" id="em-new-link" style="margin-top:6px" onclick="newAccessLink(editingEmpId)">Gerar novo link de acesso</button>
     </div>
     <div class="field">
       <label>WhatsApp (com código do país)</label>
@@ -934,6 +964,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
 
   // Check timeout first
   if(checkSessionTimeout()){
+    logout();
     showToast('Sessão expirada. Faça login novamente.');
     return;
   }
@@ -946,33 +977,19 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     sessionStorage.removeItem('pf_session'); return;
   }
 
-  // Always fetch latest state from Firebase before restoring session
-  if(firebaseAvailable()){
-    try {
-      const doc = await Promise.race([
-        db.collection('pie-fection').doc('state').get(),
-        new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),5000))
-      ]);
-      if(doc.exists){
-        const remote = JSON.parse(doc.data().data);
-        // migrate old admin user
-        if(remote.users?.['admin'] && !remote.users?.['douglas']){
-          remote.users['douglas']={...remote.users['admin'],name:'Douglas',section:'Floor',extraRoles:[],isAdmin:true};
-          delete remote.users['admin'];
-        }
-        state = remote;
-        localStorage.setItem('pf_schedule_v3', JSON.stringify(state));
-      }
-    } catch(e){ console.warn('Firebase load on restore failed, using local:', e); }
+  // Só volta para o app com a conta do Firebase ainda válida e ativa
+  try {
+    await PFAuth.ready();
+    currentMember = await PFAuth.member();
+    if(!currentMember || currentMember.user !== uid) throw new Error('sem sessão');
+    await loadRemoteState();
+    if(!state.users[uid]) throw new Error('usuário removido');
+  } catch(e){
+    console.warn('Sessão não restaurada:', e.message);
+    sessionStorage.removeItem('pf_session'); return;
   }
-
-  // Now check if user still exists in state
-  if(state.users[uid]){
-    resetActivityTimer();
-    finishLogin(uid, chosenRole);
-  } else {
-    sessionStorage.removeItem('pf_session');
-  }
+  resetActivityTimer();
+  finishLogin(uid, currentMember.admin ? chosenRole : 'emp');
 });
 
 // Check session timeout every minute while app is open
@@ -983,40 +1000,25 @@ setInterval(()=>{
   }
 }, 60000);
 let currentUser = null;
+let currentMember = null; // {user, admin, active, mustChange} — vem do banco, não da tela
+let _stateUnsub = null;
+
+async function loadRemoteState(){
+  const doc = await Promise.race([
+    db.collection('pie-fection').doc('state').get({source:'server'}),
+    new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),10000))
+  ]);
+  if(!doc.exists) throw new Error('estado não encontrado');
+  state = JSON.parse(doc.data().data);
+  localStorage.setItem('pf_schedule_v3', JSON.stringify(state));
+}
 let weekOffset  = 0;
 let editingShift = null; // {empId, dayIdx}
 let editingEmpId = null;
 
 function defaultState(){
   return {
-    users:{
-      douglas:{name:'Douglas',role:'emp',pass:'admin123',section:'Floor',extraRoles:[],isAdmin:true},
-      pedro:{name:'Pedro',role:'emp',pass:'1234',section:'Floor',extraRoles:[]},
-      filipe:{name:'Filipe',role:'emp',pass:'1234',section:'Floor',extraRoles:[]},
-      aelson:{name:'Aelson',role:'emp',pass:'1234',section:'Floor',extraRoles:[]},
-      alissa:{name:'Alissa',role:'emp',pass:'1234',section:'Floor',extraRoles:[]},
-      duda:{name:'Duda',role:'emp',pass:'1234',section:'Floor',extraRoles:[]},
-      leticia:{name:'Leticia',role:'emp',pass:'1234',section:'Floor',extraRoles:[]},
-      emily:{name:'Emily',role:'emp',pass:'1234',section:'Floor',extraRoles:[]},
-      yasmyn:{name:'Yasmyn',role:'emp',pass:'1234',section:'Floor',extraRoles:[]},
-      sara:{name:'Sara',role:'emp',pass:'1234',section:'Bar',extraRoles:['To Go']},
-      gabriela:{name:'Gabriela',role:'emp',pass:'1234',section:'To Go',extraRoles:[]},
-      matheus:{name:'Matheus',role:'emp',pass:'1234',section:'Bar',extraRoles:[]},
-      samuel:{name:'Samuel',role:'emp',pass:'1234',section:'Bar',extraRoles:[]},
-      felipe:{name:'Felipe',role:'emp',pass:'1234',section:'Oven / Pizza',extraRoles:[]},
-      patrick:{name:'Patrick',role:'emp',pass:'1234',section:'Oven / Pizza',extraRoles:[]},
-      jean:{name:'Jean',role:'emp',pass:'1234',section:'Oven / Pizza',extraRoles:[]},
-      marcus:{name:'Marcus',role:'emp',pass:'1234',section:'Oven / Pizza',extraRoles:[]},
-      miguel:{name:'Miguel',role:'emp',pass:'1234',section:'Oven / Pizza',extraRoles:[]},
-      feitosa:{name:'Feitosa',role:'emp',pass:'1234',section:'Kitchen',extraRoles:[]},
-      genaro:{name:'Genaro',role:'emp',pass:'1234',section:'Kitchen',extraRoles:[]},
-      maycon:{name:'Maycon',role:'emp',pass:'1234',section:'Kitchen',extraRoles:[]},
-      maria:{name:'Maria',role:'emp',pass:'1234',section:'Kitchen',extraRoles:[]},
-      carlos:{name:'Carlos',role:'emp',pass:'1234',section:'Kitchen',extraRoles:[]},
-      roberto:{name:'Roberto',role:'emp',pass:'1234',section:'Kitchen',extraRoles:['Disher']},
-      robinho:{name:'Robinho',role:'emp',pass:'1234',section:'Compras',extraRoles:['Disher','Oven / Pizza','Kitchen']},
-      rafael:{name:'Rafael',role:'emp',pass:'1234',section:'Driver',extraRoles:[]},
-    },
+    users:{},
     sections:['Floor','To Go','Bar','Oven / Pizza','Kitchen','Disher','Driver','Compras'],
     presets:[
       {start:'10:00 am',end:'6:00 pm',double:false},
@@ -1061,7 +1063,8 @@ function loadState(){
 function startFirebaseListener(){
   if(!firebaseAvailable()) return;
   try {
-    db.collection('pie-fection').doc('state').onSnapshot(doc=>{
+    if(_stateUnsub) _stateUnsub();
+    _stateUnsub = db.collection('pie-fection').doc('state').onSnapshot(doc=>{
       if(!doc.exists||!currentUser) return;
       const remote = JSON.parse(doc.data().data);
       const localStr = JSON.stringify(state);
@@ -1079,7 +1082,10 @@ function startFirebaseListener(){
         renderCurrentPage();
         showToast('✅ Atualizado');
       }
-    }, err=>console.warn('Firebase listener error:', err));
+    }, err=>{
+      console.warn('Firebase listener error:', err);
+      if(err.code==='permission-denied' && currentUser){ logout(); showToast('Seu acesso mudou. Entre de novo.'); }
+    });
   } catch(e){ console.warn('Firebase listener unavailable:', e); }
 }
 
@@ -1523,6 +1529,8 @@ function clearAppBadgeNow(){
 }
 
 function saveState(){
+  if(!currentUser) return;
+  Object.values(state.users).forEach(u=>{ delete u.pass; delete u.passwordSet; }); // senha nunca vai para o banco
   state._lastSaved = Date.now();
   localStorage.setItem('pf_schedule_v3', JSON.stringify(state));
   if(!firebaseAvailable()) return;
@@ -1590,7 +1598,7 @@ function togglePassVisibility(){
 
 // ══════════════════════════════════════════════
 //  FACE ID (WebAuthn — autenticador do próprio aparelho)
-//  Guarda só {uid, credId} neste aparelho; a senha nunca é salva.
+//  Destrava a sessão do Firebase que ficou guardada neste aparelho; a senha nunca é salva.
 // ══════════════════════════════════════════════
 const FID_KEY='pf_faceid';
 function fidSupported(){ return !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext); }
@@ -1605,9 +1613,9 @@ async function faceIdInitUI(){
   try{ ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); }catch(e){}
   if(!ok) return;
   const f=fidGet();
-  if(f && state.users?.[f.uid]){
+  if(f){
     box.style.display='block';
-    document.getElementById('fid-btn').textContent='🔐 Entrar com Face ID ('+(state.users[f.uid].name||f.uid)+')';
+    document.getElementById('fid-btn').textContent='🔐 Entrar com Face ID ('+(f.name||f.uid)+')';
   }
   opt.style.display = f ? 'none' : 'flex';
 }
@@ -1623,7 +1631,7 @@ async function faceIdRegister(uid){
       authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'discouraged'},
       timeout:60000, attestation:'none'
     }});
-    if(cred){ localStorage.setItem(FID_KEY, JSON.stringify({uid, cred:_b64(cred.rawId)})); showToast('✅ Face ID ativado neste aparelho'); }
+    if(cred){ localStorage.setItem(FID_KEY, JSON.stringify({uid, name:state.users[uid]?.name||uid, cred:_b64(cred.rawId)})); showToast('✅ Face ID ativado neste aparelho'); }
   }catch(e){ console.warn('Face ID register:',e); showToast('Face ID não foi ativado'); }
 }
 async function faceIdLogin(){
@@ -1636,80 +1644,137 @@ async function faceIdLogin(){
       userVerification:'required', timeout:60000
     }});
   }catch(e){ console.warn('Face ID:',e); err.textContent='Face ID não reconhecido. Entre com a senha.'; err.style.display='block'; return; }
-  // dados mais recentes
-  if(firebaseAvailable()){
-    try{
-      const doc = await Promise.race([db.collection('pie-fection').doc('state').get(), new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),5000))]);
-      if(doc.exists){ const remote=JSON.parse(doc.data().data); state=remote; localStorage.setItem('pf_schedule_v3',JSON.stringify(state)); }
-    }catch(e){ console.warn('Face ID fetch:',e.message); }
-  }
-  const user=state.users[f.uid];
-  if(!user || user.active===false){ err.textContent='Conta indisponível. Entre com a senha ou fale com o manager.'; err.style.display='block'; return; }
-  err.style.display='none';
-  resetActivityTimer();
-  if(user.isAdmin){
-    pendingLoginId=f.uid;
-    document.getElementById('li-hello').textContent=user.name;
-    document.getElementById('login-step1').style.display='none';
-    document.getElementById('login-step2').style.display='block';
-  } else finishLogin(f.uid,'emp');
+  let m=null;
+  try{
+    await PFAuth.ready();
+    m = await PFAuth.member();
+    if(m && m.user===f.uid) await loadRemoteState();
+  }catch(e){ console.warn('Face ID login:',e.message); err.textContent=PFAuth.loginMessage(e); err.style.display='block'; return; }
+  if(!m || m.user!==f.uid || !state.users[f.uid]){ err.textContent='Entre com a senha uma vez para reativar o Face ID.'; err.style.display='block'; return; }
+  enterApp(m);
 }
-function faceIdDisable(){ localStorage.removeItem(FID_KEY); showToast('Face ID desativado neste aparelho'); faceIdInitUI(); }
+function faceIdDisable(){ localStorage.removeItem(FID_KEY); if(!currentUser) firebase.auth().signOut(); showToast('Face ID desativado neste aparelho'); faceIdInitUI(); }
 window.addEventListener('DOMContentLoaded', ()=>{ setTimeout(faceIdInitUI, 50); });
 
 let pendingLoginId = null;
 
 async function doLoginStep1(){
-  const u=document.getElementById('li-user').value.trim().toLowerCase();
+  const u=document.getElementById('li-user').value;
   const p=document.getElementById('li-pass').value.trim();
   const err=document.getElementById('li-error');
-  const btn=document.querySelector('.login-submit');
+  const btn=document.querySelector('#login-step1 .login-submit');
   err.style.display='none';
-  btn.textContent='Buscando dados...'; btn.disabled=true;
-
-  // Always fetch latest from Firebase — source of truth
-  if(firebaseAvailable()){
-    try {
-      const doc = await Promise.race([
-        db.collection('pie-fection').doc('state').get(),
-        new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),5000))
-      ]);
-      if(doc.exists){
-        const remote = JSON.parse(doc.data().data);
-        if(remote.users?.['admin']&&!remote.users?.['douglas']){
-          remote.users['douglas']={...remote.users['admin'],name:'Douglas',section:'Floor',extraRoles:[],isAdmin:true};
-          delete remote.users['admin'];
-        }
-        state=remote;
-        localStorage.setItem('pf_schedule_v3',JSON.stringify(state));
-      }
-    } catch(e){ console.warn('Firebase login fetch:',e.message); }
+  btn.textContent='Entrando...'; btn.disabled=true;
+  const wantsFid=!!document.getElementById('fid-check')?.checked;
+  try{
+    const m = await PFAuth.login(u, p, wantsFid || !!fidGet());
+    await loadRemoteState();
+    if(!state.users[m.user]) throw Object.assign(new Error('sem perfil'),{code:'pf/inactive'});
+    if(wantsFid) faceIdRegister(m.user);
+    enterApp(m);
+  }catch(e){
+    console.warn('Login:', e.code||e.message);
+    err.textContent=PFAuth.loginMessage(e); err.style.display='block';
   }
-
   btn.textContent='Entrar'; btn.disabled=false;
+}
 
-  const user=state.users[u];
-  if(user && user.active===false){
-    err.textContent='Conta desativada. Fale com o manager.';
-    err.style.display='block';
-    btn.textContent='Entrar'; btn.disabled=false;
-    return;
+// ── Primeiro acesso pelo link do grupo (…/schedule/#convite=CÓDIGO) ──
+let _invite=null;  // {code, users}
+const _inv=id=>document.getElementById('inv-'+id);
+function inviteShow(step){
+  _inv('form').style.display=step==='form'?'block':'none';
+  _inv('verify').style.display=step==='verify'?'block':'none';
+}
+function inviteFail(t){ const e=_inv('error'); e.textContent=t; e.style.display=t?'block':'none'; }
+async function inviteInit(){
+  const code=(location.hash.match(/convite=([A-Za-z0-9]+)/)||[])[1];
+  if(!code || currentUser) return;
+  document.getElementById('login-step1').style.display='none';
+  document.getElementById('login-invite').style.display='block';
+  inviteShow('');
+  let inv=null;
+  try{ inv=await PFAuth.readInvite(code); }
+  catch(e){ inviteFail('Sem conexão com o servidor. Abra o link de novo.'); return; }
+  if(!inv){ inviteFail('Este link não vale mais. Peça um novo ao manager.'); return; }
+  _invite={code, users:inv.users};
+  _inv('user').replaceChildren(new Option('Escolha…',''), ...Object.entries(inv.users).sort((a,b)=>a[1].localeCompare(b[1],'pt')).map(([id,name])=>new Option(name,id)));
+  // voltou do email e o Safari recarregou a página: continua na confirmação
+  const pend=sessionStorage.getItem('pf_invite_user'), u=await PFAuth.ready();
+  if(pend && u && inv.users[pend]){ _inv('user').value=pend; _inv('mail').textContent=u.email; inviteShow('verify'); }
+  else inviteShow('form');
+}
+async function _invRun(btnId, fn){
+  const btn=_inv(btnId); inviteFail(''); btn.disabled=true;
+  try{ await fn(); }
+  catch(e){
+    console.warn('Convite:',e.code||e.message);
+    inviteFail(e.code==='pf/claimed'?'Esse nome já tem acesso, ou o link venceu. Se não foi você que criou, avise o manager.'
+      :e.code==='pf/email-taken'?'Esse email já tem uma conta com outra senha. Toque em "Já tenho acesso" e depois em "Esqueci minha senha". Com a senha nova, abra este link de novo.'
+      :e.code==='auth/invalid-email'?'Confira o email digitado.'
+      :PFAuth.loginMessage(e));
   }
-  if(user&&user.pass===p){
-    err.style.display='none';
-    resetActivityTimer();
-    if(document.getElementById('fid-check')?.checked) faceIdRegister(u);
-    if(user.isAdmin){
-      pendingLoginId=u;
-      document.getElementById('li-hello').textContent=user.name;
-      document.getElementById('login-step1').style.display='none';
-      document.getElementById('login-step2').style.display='block';
-    } else {
-      finishLogin(u,'emp');
-    }
-  } else {
-    err.style.display='block';
-  }
+  btn.disabled=false;
+}
+function inviteSignUp(){
+  const user=_inv('user').value, email=PFAuth.normEmail(_inv('email').value), p=_inv('pass').value;
+  if(!_invite) return;
+  if(!user) return inviteFail('Escolha o seu nome.');
+  if(!PFAuth.validEmail(email)) return inviteFail('Digite um email válido. Sem ele você perde o acesso.');
+  const problem=PFAuth.passwordProblem(p,user,false);
+  if(problem) return inviteFail(problem);
+  if(p!==_inv('pass2').value) return inviteFail('As senhas não coincidem.');
+  return _invRun('btn', async ()=>{
+    await PFAuth.signUp(email,p);
+    sessionStorage.setItem('pf_invite_user',user);
+    _inv('mail').textContent=email;
+    if(await PFAuth.emailConfirmed()) return inviteFinish();
+    inviteShow('verify');
+  });
+}
+function inviteConfirm(){
+  return _invRun('ok', async ()=>{
+    if(!(await PFAuth.emailConfirmed())) return inviteFail('Ainda não recebemos a confirmação. Abra o email e toque no link.');
+    await inviteFinish();
+  });
+}
+function inviteResend(){ return _invRun('ok', async ()=>{ await PFAuth.sendVerification(); showToast('Mandamos outro email'); }); }
+async function inviteRestart(){ sessionStorage.removeItem('pf_invite_user'); await firebase.auth().signOut(); inviteFail(''); inviteShow('form'); }
+async function inviteFinish(){
+  const m=await PFAuth.claim(_invite.code, sessionStorage.getItem('pf_invite_user'));
+  await loadRemoteState();
+  inviteClose();
+  enterApp(m);
+}
+function inviteClose(){
+  sessionStorage.removeItem('pf_invite_user');
+  history.replaceState(null,'',location.pathname);
+  document.getElementById('login-invite').style.display='none';
+  document.getElementById('login-step1').style.display='block';
+}
+window.addEventListener('DOMContentLoaded', inviteInit);
+window.addEventListener('hashchange', inviteInit);
+
+async function forgotPassword(){
+  const err=document.getElementById('li-error'), email=PFAuth.normEmail(document.getElementById('li-user').value);
+  const say=t=>{ err.textContent=t; err.style.display='block'; };
+  if(!PFAuth.validEmail(email)) return say('Digite o seu email acima e toque de novo em "Esqueci minha senha".');
+  try{ await PFAuth.sendReset(email); }
+  catch(e){ if(e.code!=='auth/user-not-found') return say(PFAuth.loginMessage(e)); }
+  say('Se esse email tiver acesso, enviamos um link para criar outra senha. Olhe também no spam.');
+}
+
+function enterApp(m){
+  currentMember=m;
+  document.getElementById('li-error').style.display='none';
+  document.getElementById('li-pass').value='';
+  resetActivityTimer();
+  if(m.admin){
+    pendingLoginId=m.user;
+    document.getElementById('li-hello').textContent=state.users[m.user].name;
+    document.getElementById('login-step1').style.display='none';
+    document.getElementById('login-step2').style.display='block';
+  } else finishLogin(m.user,'emp');
 }
 
 function doLoginAs(role){
@@ -1717,7 +1782,7 @@ function doLoginAs(role){
 }
 
 function backToStep1(){
-  pendingLoginId=null;
+  logout();
   document.getElementById('login-step2').style.display='none';
   document.getElementById('login-step1').style.display='block';
 }
@@ -1736,8 +1801,11 @@ function finishLogin(uid, chosenRole){
   updateMsgBadges();
   showPage('pg-schedule');
   syncFromFirebase();
-  // first login check — prompt to set password
-  if(!state.users[uid]?.passwordSet && uid!=='douglas'){
+  // o email do perfil é sempre o que a pessoa confirmou
+  const mail=firebase.auth().currentUser?.email;
+  if(mail && state.users[uid].email!==mail){ state.users[uid].email=mail; currentUser.email=mail; saveState(); }
+  // virou admin → pedir senha de admin
+  if(currentMember?.mustChange){
     setTimeout(()=>openChangePass(true), 600);
   } // pull latest from Firebase
   try{ if(purgeExpiredSwaps()) saveState(); }catch(e){}
@@ -1752,7 +1820,16 @@ document.getElementById('li-pass').addEventListener('keydown',e=>{ if(e.key==='E
 
 function logout(){
   try{ clearAppBadgeNow(); document.getElementById('push-banner')?.remove(); }catch(e){}
+  if(_stateUnsub){ _stateUnsub(); _stateUnsub=null; }
+  if(feedUnsub){ feedUnsub(); feedUnsub=null; }
+  feedPosts=[]; feedLoaded=false;
+  // com Face ID a conta fica guardada, travada pelo Face ID; sem ele, sai de vez
+  const _f=fidGet(), _who=currentUser?.id||pendingLoginId;
+  if(!_f || (_who && _f.uid!==_who)) firebase.auth().signOut();
+  localStorage.removeItem('pf_schedule_v3'); localStorage.removeItem('pf_undo_v1');
+  state=defaultState();
   currentUser=null;
+  currentMember=null;
   pendingLoginId=null;
   sessionStorage.removeItem('pf_session');
   document.getElementById('app-screen').classList.remove('active');
@@ -2939,12 +3016,43 @@ function toggleEmpAdmin(){
   document.getElementById('em-admin-row').classList.toggle('checked',cb.checked);
 }
 
+function setEmpAccess(id){
+  document.getElementById('em-access-hint').textContent=!id?'Ao salvar, o app cria um link para a pessoa informar o email e criar a senha.'
+    :id===PFAuth.OWNER?'Troque a sua senha em Account.'
+    :'Quem esqueceu a senha usa "Esqueci minha senha". Gere um novo link só se a pessoa perdeu o email ou se outro usou o nome dela.';
+  document.getElementById('em-new-link').style.display=id&&id!==PFAuth.OWNER?'':'none';
+  document.getElementById('em-email').disabled=!!id; // só a própria pessoa troca, confirmando o endereço novo
+}
+async function newAccessLink(id){
+  if(!confirm(`O acesso atual de ${state.users[id].name} para de funcionar. Gerar um novo link?`)) return;
+  try{ showAccessLink(id, await PFAuth.newLink(id, state.users[id].name)); }
+  catch(e){ console.warn('link:',e); showToast('Não consegui gerar o link. Tente de novo.'); }
+}
+
+function showAccessLink(uid, code){
+  const u=state.users[uid]||{}, msg=`Olá ${u.name||uid}! Crie o seu acesso ao Shift Schedule por este link:\nhttps://pie-fection.github.io/Pie-Fection/schedule/#convite=${code}\nEle é só seu e vale 7 dias. O email é obrigatório.`;
+  const el=document.createElement('div');
+  el.className='modal-overlay open'; el.id='modal-access-link';
+  el.innerHTML=`<div class="modal"><div class="modal-title">Acesso de ${escHtml(u.name||uid)}</div>
+    <div class="modal-sub">Mande este link só para a pessoa.</div>
+    <pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:var(--gray1);border-radius:10px;padding:14px;font-size:14px;margin:12px 0">${escHtml(msg)}</pre>
+    <div class="modal-actions"><button class="btn" data-a="close">Fechar</button><button class="btn" data-a="copy">Copiar</button>
+    <a class="btn btn-primary" target="_blank" rel="noopener" style="text-decoration:none" href="https://wa.me/${(u.phone||'').replace(/\D/g,'')}?text=${encodeURIComponent(msg)}">WhatsApp</a></div></div>`;
+  el.addEventListener('click',e=>{
+    const a=e.target.dataset.a;
+    if(a==='close') el.remove();
+    if(a==='copy') navigator.clipboard.writeText(msg).then(()=>showToast('Copiado'));
+  });
+  document.body.appendChild(el);
+}
+
 function openAddEmployee(){
   editingEmpId=null;
   document.getElementById('emp-modal-title').textContent='Novo funcionário';
   document.getElementById('em-name').value='';
   document.getElementById('em-user').value='';
-  document.getElementById('em-pass').value='';
+  document.getElementById('em-user').disabled=false;
+  setEmpAccess(null);
   document.getElementById('em-phone').value='';
   document.getElementById('em-email').value='';
   document.getElementById('em-birthday').value='';
@@ -2967,7 +3075,8 @@ function openEditEmployee(id){
   document.getElementById('emp-modal-title').textContent='Editar funcionário';
   document.getElementById('em-name').value=u.name;
   document.getElementById('em-user').value=id;
-  document.getElementById('em-pass').value=u.pass;
+  document.getElementById('em-user').disabled=true; // o login é ligado ao usuário
+  setEmpAccess(id);
   document.getElementById('em-phone').value=u.phone||'';
   document.getElementById('em-email').value=u.email||'';
   document.getElementById('em-birthday').value=u.birthday||'';
@@ -3007,10 +3116,9 @@ document.getElementById('em-section').addEventListener('change',()=>{
   renderExtraRolesCheckboxes(cur);
 });
 
-function saveEmployee(){
+async function saveEmployee(){
   const name=document.getElementById('em-name').value.trim();
   const user=document.getElementById('em-user').value.trim().toLowerCase();
-  const pass=document.getElementById('em-pass').value.trim();
   const section=document.getElementById('em-section').value;
   const extraRoles=Array.from(document.querySelectorAll('#em-extra-roles input:checked')).map(i=>i.value);
   const phone=document.getElementById('em-phone').value.trim().replace(/\D/g,'');
@@ -3019,7 +3127,9 @@ function saveEmployee(){
   const isAdminFlag=document.getElementById('em-isadmin').checked;
   const isVisitorFlag=document.getElementById('em-isvisitor').checked;
   const isActiveFlag=document.getElementById('em-isactive').checked;
-  if(!name||!user||!pass){ showToast('Preencha todos os campos'); return; }
+  if(!name||!user){ showToast('Preencha todos os campos'); return; }
+  if(!PFAuth.validUser(user)){ showToast('Usuário: use só letras sem acento, números, ponto ou traço'); return; }
+  if(user===PFAuth.OWNER&&!(isAdminFlag&&isActiveFlag)){ showToast('A conta do dono precisa ficar ativa e como admin'); return; }
   // check duplicate username
   if(state.users[user] && user!==editingEmpId){
     showToast('Usuário "'+user+'" já existe — escolha outro'); return;
@@ -3030,17 +3140,33 @@ function saveEmployee(){
   if(dupName){
     showToast('Já existe um funcionário com o nome "'+name+'"'); return;
   }
-  state.users[user]={name,pass,role:'emp',section:isVisitorFlag?'':section,extraRoles,isAdmin:isAdminFlag,isVisitor:isVisitorFlag,active:isActiveFlag,phone,email,birthday};
+  // primeiro o acesso, depois o perfil: se o acesso falhar, nada muda
+  const saveBtn=document.querySelector('#modal-emp .btn-primary');
+  let code='';
+  saveBtn.disabled=true;
+  try{
+    if(user!==PFAuth.OWNER){
+      const back=state.users[editingEmpId]?.active===false;
+      if(isActiveFlag && (!editingEmpId || (back && !(await PFAuth.hasAccess(user))))) code=await PFAuth.newLink(user,name);
+      else await PFAuth.setAccess(user,isAdminFlag,isActiveFlag);
+    }
+  }catch(e){ console.warn('acesso:',e); showToast(String(e.code||'').startsWith('pf/')?e.message:'Não consegui salvar o acesso. Tente de novo.'); return; }
+  finally{ saveBtn.disabled=false; }
+  state.users[user]={name,role:'emp',section:isVisitorFlag?'':section,extraRoles,isAdmin:isAdminFlag,isVisitor:isVisitorFlag,active:isActiveFlag,phone,email,birthday};
   if(editingEmpId&&editingEmpId!==user) delete state.users[editingEmpId];
   rowOrderSyncEmp(editingEmpId,user);
   saveState();
   closeModal('modal-emp');
   renderTeam();
   showToast('Funcionário salvo');
+  if(code) showAccessLink(user,code);
+  if(code&&isAdminFlag) showToast('Depois que a pessoa criar o acesso, salve o perfil de novo para liberar o admin');
 }
 
-function removeEmployee(id){
+async function removeEmployee(id){
+  if(id===PFAuth.OWNER){ showToast('A conta do dono não pode ser removida'); return; }
   if(!confirm(`Remover ${state.users[id].name}?`)) return;
+  try{ await PFAuth.revoke(id); }catch(e){ console.warn('revoke:',e); showToast('Não consegui remover o acesso. Tente de novo.'); return; }
   delete state.users[id];
   rowOrderSyncEmp(id,null);
   saveState();
@@ -5331,6 +5457,11 @@ function openChangePass(isFirstLogin){
   accountFirstLogin = isFirstLogin;
   document.getElementById('new-pass-input').value='';
   document.getElementById('confirm-pass-input').value='';
+  document.getElementById('cur-pass-input').value='';
+  const adm=!!currentMember?.admin;
+  document.getElementById('new-pass-label').textContent=adm?'Nova senha (8 caracteres ou mais)':'Nova senha (6 números)';
+  ['new-pass-input','confirm-pass-input'].forEach(i=>{ document.getElementById(i).inputMode=adm?'text':'numeric'; });
+  document.getElementById('cur-pass-wrap').style.display=isFirstLogin?'none':'block';
   document.getElementById('change-pass-error').style.display='none';
   document.getElementById('new-pass-input').type='password';
   document.getElementById('new-pass-eye-icon').innerHTML='<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
@@ -5382,24 +5513,26 @@ function toggleNewPass(){
     :'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
 }
 
-function saveNewPassword(){
-  const newPass=document.getElementById('new-pass-input').value.trim();
-  const confirm=document.getElementById('confirm-pass-input').value.trim();
+async function saveNewPassword(){
+  const newPass=document.getElementById('new-pass-input').value;
+  const confirm=document.getElementById('confirm-pass-input').value;
+  const curPass=document.getElementById('cur-pass-input').value;
   const errEl=document.getElementById('change-pass-error');
-
-  if(!/^\d{4}$/.test(newPass)){
-    errEl.textContent='A senha deve ter exatamente 4 dígitos numéricos.';
-    errEl.style.display='block'; return;
-  }
-  if(newPass!==confirm){
-    errEl.textContent='As senhas não coincidem.';
-    errEl.style.display='block'; return;
-  }
-
-  state.users[currentUser.id].pass=newPass;
-  state.users[currentUser.id].passwordSet=true;
-  currentUser.pass=newPass;
-  currentUser.passwordSet=true;
+  const btn=document.getElementById('change-pass-btn');
+  const fail=t=>{ errEl.textContent=t; errEl.style.display='block'; };
+  const problem=PFAuth.passwordProblem(newPass, currentUser.id, currentMember?.admin, currentUser.birthday);
+  if(problem) return fail(problem);
+  if(newPass!==confirm) return fail('As senhas não coincidem.');
+  if(!accountFirstLogin&&!curPass) return fail('Digite a senha atual.');
+  btn.disabled=true;
+  try{
+    await PFAuth.changePassword(newPass, accountFirstLogin?'':curPass);
+  }catch(e){
+    console.warn('Trocar senha:',e.code||e.message);
+    if(e.code==='auth/requires-recent-login'){ showToast('Entre de novo para criar a senha'); firebase.auth().signOut(); logout(); closeModal('modal-change-pass'); return; }
+    return fail(/network|too-many/.test(e.code||'')?PFAuth.loginMessage(e):'Senha atual incorreta.');
+  }finally{ btn.disabled=false; }
+  if(currentMember) currentMember.mustChange=false;
   // save birthday if provided (first login)
   const bdayInput=document.getElementById('first-login-birthday');
   if(bdayInput&&bdayInput.value&&document.getElementById('birthday-field-wrap').style.display!=='none'){
@@ -5784,18 +5917,22 @@ function executeSwapRows(){
   showToast(`Semana trocada entre ${state.users[id1]?.name} e ${state.users[id2]?.name}!`);
 }
 
-function saveUserEmail(){
-  const email = document.getElementById('user-email-input')?.value.trim().toLowerCase();
-  if(!email||!email.includes('@')){ showToast('Email inválido'); return; }
-  state.users[currentUser.id].email = email;
-  currentUser.email = email;
-  saveState();
-  showToast('Email salvo! ✅');
+async function saveUserEmail(){
+  const val=PFAuth.normEmail(document.getElementById('user-email-input')?.value);
+  const cur=document.getElementById('email-pass-input').value;
+  if(!PFAuth.validEmail(val)){ showToast('Digite um email válido. O email é obrigatório.'); return; }
+  if(val===firebase.auth().currentUser.email){ showToast('Esse já é o seu email'); return; }
+  if(!cur){ showToast('Digite a sua senha para trocar o email'); return; }
+  try{ await PFAuth.changeEmail(val,cur); }
+  catch(e){ console.warn('Trocar email:',e.code); showToast(e.code==='auth/email-already-in-use'?'Esse email já está em uso':/network|too-many/.test(e.code||'')?PFAuth.loginMessage(e):'Senha incorreta'); return; }
+  document.getElementById('email-pass-input').value='';
+  showToast('Mandamos um link para '+val+'. Abra o link e entre de novo com o email novo.');
 }
 
 let teamFilter = 'active';
 
 let teamSection = '*';
+
 function setTeamSection(s){ teamSection = s; renderTeam(); }
 function setTeamFilter(f){
   teamFilter = f;
@@ -6262,10 +6399,14 @@ function populateDatePreview(inputId, previewId){
     <!-- Password section -->
     <div style="background:var(--gray1);border-radius:10px;padding:14px;margin-bottom:12px">
       <div style="font-size:11px;font-weight:700;color:var(--gray6);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">🔒 Senha</div>
+      <div class="field" id="cur-pass-wrap" style="margin-bottom:8px">
+        <label>Senha atual</label>
+        <input type="password" id="cur-pass-input" autocomplete="current-password" style="width:100%;padding:12px 14px;border:1.5px solid var(--gray4);border-radius:var(--radius);font-size:16px;font-family:var(--font);color:var(--gray9);background:#fff"/>
+      </div>
       <div class="field" style="margin-bottom:8px">
-        <label>Nova senha (4 dígitos)</label>
+        <label id="new-pass-label">Nova senha</label>
         <div style="position:relative">
-          <input type="password" id="new-pass-input" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="••••" style="width:100%;padding:12px 44px 12px 14px;border:1.5px solid var(--gray4);border-radius:var(--radius);font-size:22px;letter-spacing:8px;text-align:center;font-family:var(--font);color:var(--gray9);background:#fff"/>
+          <input type="password" id="new-pass-input" autocomplete="new-password" style="width:100%;padding:12px 14px;border:1.5px solid var(--gray4);border-radius:var(--radius);font-size:16px;font-family:var(--font);color:var(--gray9);background:#fff;padding-right:44px"/>
           <button type="button" onclick="toggleNewPass()" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--gray6)">
             <svg id="new-pass-eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
@@ -6273,7 +6414,7 @@ function populateDatePreview(inputId, previewId){
       </div>
       <div class="field" style="margin-bottom:10px">
         <label>Confirmar senha</label>
-        <input type="password" id="confirm-pass-input" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="••••" style="width:100%;padding:12px 14px;border:1.5px solid var(--gray4);border-radius:var(--radius);font-size:22px;letter-spacing:8px;text-align:center;font-family:var(--font);color:var(--gray9);background:#fff"/>
+        <input type="password" id="confirm-pass-input" autocomplete="new-password" style="width:100%;padding:12px 14px;border:1.5px solid var(--gray4);border-radius:var(--radius);font-size:16px;font-family:var(--font);color:var(--gray9);background:#fff"/>
       </div>
       <p id="change-pass-error" style="font-size:13px;color:#E74C3C;margin-bottom:8px;display:none"></p>
       <button class="btn btn-primary" id="change-pass-btn" onclick="saveNewPassword()" style="width:100%;justify-content:center">Salvar senha</button>
@@ -6283,8 +6424,12 @@ function populateDatePreview(inputId, previewId){
     <div style="background:var(--gray1);border-radius:10px;padding:14px;margin-bottom:12px">
       <div style="font-size:11px;font-weight:700;color:var(--gray6);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">📧 Email</div>
       <div class="field" style="margin-bottom:10px">
-        <label>Email <span style="font-size:10px;color:var(--gray5)">(para notificações)</span></label>
+        <label>Email <span style="font-size:11px;color:var(--gray6)">(obrigatório: login e notificações)</span></label>
         <input type="email" id="user-email-input" placeholder="ex: nome@gmail.com" style="width:100%;padding:12px;border:1.5px solid var(--gray4);border-radius:var(--radius);font-size:15px;font-family:var(--font);color:var(--gray9);background:#fff"/>
+      </div>
+      <div class="field" style="margin-bottom:10px">
+        <label>Sua senha</label>
+        <input type="password" id="email-pass-input" autocomplete="current-password" style="width:100%;padding:12px;border:1.5px solid var(--gray4);border-radius:var(--radius);font-size:15px;font-family:var(--font);color:var(--gray9);background:#fff"/>
       </div>
       <button class="btn btn-primary" onclick="saveUserEmail()" style="width:100%;justify-content:center">Salvar email</button>
     </div>

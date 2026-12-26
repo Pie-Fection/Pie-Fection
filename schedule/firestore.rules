@@ -1,0 +1,102 @@
+rules_version = '2';
+// Pie·Fection — regras do banco (Schedule + Candidaturas).
+// Colar em: Firebase Console > Firestore Database > Regras > Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Conta do dono. Continua com acesso mesmo se a lista de membros for apagada.
+    // A página "Ativar segurança" troca OWNER_UID pelo código da conta.
+    function isOwner() {
+      return request.auth != null && request.auth.uid == 'OWNER_UID';
+    }
+    function memberDoc() {
+      return get(/databases/$(database)/documents/members/$(request.auth.uid)).data;
+    }
+    // Qualquer pessoa pode criar uma conta no Firebase, então estar logado não basta:
+    // só entra quem está em "members", continua ativo e confirmou o email.
+    function isMember() {
+      return isOwner() || (request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && memberDoc().active == true);
+    }
+    function isAdmin() {
+      return isOwner() || (isMember() && memberDoc().admin == true);
+    }
+
+    // Primeiro acesso pelo link do grupo. Vale uma vez por usuário, só para quem está
+    // na lista do convite, dentro do prazo, e nunca cria admin.
+    function claimsInvite(uid) {
+      let d = request.resource.data;
+      let inv = get(/databases/$(database)/documents/invites/$(d.invite)).data;
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && d.keys().hasOnly(['user', 'email', 'admin', 'active', 'mustChange', 'createdAt', 'invite'])
+        && d.email == request.auth.token.email
+        && d.admin == false && d.active == true && d.mustChange == false
+        && d.user in inv.users
+        && request.time.toMillis() < inv.expires
+        && !exists(/databases/$(database)/documents/claims/$(d.user))
+        && existsAfter(/databases/$(database)/documents/claims/$(d.user));
+    }
+
+    // ── Contas ──
+    match /members/{uid} {
+      allow get: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow list, delete: if isAdmin();
+      allow create: if isAdmin() || claimsInvite(uid);
+      allow update: if isAdmin()
+        || (isMember() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChange'])
+            && request.resource.data.mustChange == false);
+    }
+    // Marca que o nome já foi usado.
+    match /claims/{user} {
+      allow read, write: if isAdmin();
+      // junto com a criação do próprio acesso, no mesmo envio
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid
+        && !exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/members/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/members/$(request.auth.uid)).data.user == user;
+    }
+    // O código do link é o nome do documento: só abre quem tem o link.
+    match /invites/{code} {
+      allow get: if true;
+      allow list, write: if isAdmin();
+    }
+    match /sec_backup/{doc} {
+      allow read, write: if isAdmin();
+    }
+
+    // ── Schedule ──
+    match /pie-fection/{doc} {
+      allow read, create, update: if isMember();
+    }
+    match /feed/{doc} {
+      allow read, write: if isMember();
+    }
+    match /feed_img/{doc} {
+      allow read, write: if isMember();
+    }
+    match /push_subs/{doc} {
+      allow read, write: if isMember();
+    }
+    match /pf_devices/{doc} {
+      allow read, write: if isMember();
+    }
+
+    // ── Candidaturas: qualquer pessoa envia a ficha, só admin lê ──
+    match /job-applications/{doc} {
+      allow create: if request.resource.data.status == 'novo'
+        && request.resource.data.notas == ''
+        && request.resource.data.keys().size() <= 60;
+      allow read, update, delete: if isAdmin();
+    }
+    match /job-applications-config/{doc} {
+      allow get: if true;
+      allow list, write: if isAdmin();
+    }
+
+    // Todo o resto fica fechado.
+  }
+}

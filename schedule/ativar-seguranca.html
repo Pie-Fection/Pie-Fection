@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ativar segurança · Shift Schedule</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script>
+  firebase.initializeApp({
+    apiKey: "AIzaSyBrXV0Pph8yvDSakjCxYjx5CTjE6B53_XE",
+    authDomain: "pie-fection.firebaseapp.com",
+    projectId: "pie-fection",
+    storageBucket: "pie-fection.firebasestorage.app",
+    messagingSenderId: "1018622684780",
+    appId: "1:1018622684780:web:3bc7ab5aaa31fde71a3249"
+  });
+  const db = firebase.firestore();
+</script>
+<script src="pf-auth.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#F1F3F4;color:#202124;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  main{max-width:560px;margin:0 auto;padding:24px 16px 64px}
+  h1{font-size:22px;margin:0 0 4px} h2{font-size:17px;margin:0 0 6px}
+  p{margin:0 0 12px} .muted{color:#5F6368;font-size:14px}
+  section{background:#fff;border-radius:14px;padding:18px;margin-top:14px}
+  section.off{opacity:.45;pointer-events:none}
+  section.done h2::after{content:" ✓";color:#1E8E3E}
+  input,textarea{width:100%;padding:12px;border:1.5px solid #DADCE0;border-radius:10px;font:inherit;margin-bottom:10px}
+  textarea{height:120px;font:12px/1.4 ui-monospace,Menlo,monospace}
+  button,a.btn{display:inline-block;min-height:44px;padding:10px 16px;border:0;border-radius:10px;background:#C0392B;color:#fff;font:600 15px/24px inherit;font-family:inherit;text-decoration:none;cursor:pointer;margin:0 6px 8px 0}
+  button.alt,a.alt{background:#E8EAED;color:#202124} button:disabled{opacity:.5}
+  .msg{font-size:14px;margin:4px 0 0;min-height:20px} .bad{color:#C5221F} .ok{color:#188038}
+  .p{border-top:1px solid #E8EAED;padding:12px 0} code{font:600 15px ui-monospace,Menlo,monospace}
+</style>
+</head>
+<body><main>
+<h1>Ativar segurança</h1>
+<p class="muted">Faça com a loja fechada. Enquanto os passos 2 e 3 não terminam, a equipe não consegue entrar no Schedule.</p>
+
+<section id="s1"><h2>1. Crie a sua conta</h2>
+<p class="muted">Use um email que você abre sempre: é por ele que você recupera a senha. A senha precisa de 8 caracteres ou mais. Se já criou, digite os mesmos.</p>
+<input type="email" id="em" autocomplete="username" autocapitalize="none" placeholder="Seu email">
+<input type="password" id="pw" autocomplete="new-password" placeholder="Senha nova">
+<input type="password" id="pw2" autocomplete="new-password" placeholder="Repita a senha">
+<button id="b1">Continuar</button><button id="b1ok" class="alt" hidden>Já confirmei o email</button><p class="msg" id="m1"></p></section>
+
+<section id="s2" class="off"><h2>2. Feche o banco de dados</h2>
+<p class="muted">Copie as regras, abra o Firebase, apague o que estiver na tela de regras, cole e toque em Publicar. Pode levar um minuto para valer.</p>
+<textarea id="rules" readonly></textarea>
+<button id="copy" class="alt">Copiar regras</button><a class="btn alt" target="_blank" rel="noopener" href="https://console.firebase.google.com/project/pie-fection/firestore/rules">Abrir Firebase</a>
+<button id="b2">Já publiquei, conferir</button><p class="msg" id="m2"></p></section>
+
+<section id="s3" class="off"><h2>3. Mande um link para a equipe</h2>
+<p class="muted">Apaga as senhas antigas do banco e cria um link único. Cada pessoa abre, escolhe o próprio nome, confirma o email e cria a senha de 6 números. Mande só no grupo da equipe: quem tiver o link pode criar a senha de um nome que ainda não foi usado. Vale 7 dias.</p>
+<button id="b3">Criar link</button><p class="msg" id="m3"></p>
+<div id="share" hidden><textarea id="msg" readonly></textarea>
+<button id="copyMsg" class="alt">Copiar mensagem</button><a class="btn alt" id="wa" target="_blank" rel="noopener">Abrir WhatsApp</a>
+<button id="b5" class="alt">Ver quem já criou</button><button id="b6" class="alt">Encerrar o link</button><div id="list"></div></div></section>
+
+<section id="s4" class="off"><h2>Voltar atrás</h2>
+<p class="muted">Só se algo der errado. Devolve as senhas antigas ao banco, sem perder escalas novas. Depois é preciso publicar as regras antigas e a versão antiga do app.</p>
+<button id="undo" class="alt">Devolver senhas antigas</button>
+<p class="muted" style="margin-top:12px">Quando estiver tudo certo, apague a cópia de segurança, que ainda tem as senhas antigas.</p>
+<button id="wipe" class="alt">Apagar cópia de segurança</button><p class="msg" id="m4"></p></section>
+</main>
+<script>
+const $ = id=>document.getElementById(id);
+const say = (n,t,c)=>{ $('m'+n).textContent=t; $('m'+n).className='msg '+(c||''); };
+const open = n=>$('s'+n).classList.remove('off'), done = n=>$('s'+n).classList.add('done');
+const stateRef = db.collection('pie-fection').doc('state'), backupRef = db.collection('sec_backup').doc('state');
+const APP = 'https://pie-fection.github.io/Pie-Fection/schedule/';
+
+async function run(btn, n, fn){
+  btn.disabled = true;
+  try{ await fn(); }
+  catch(e){ console.warn(e); say(n, e.show || 'Não deu certo ('+(e.code||e.message)+'). Pode tentar de novo.', 'bad'); }
+  btn.disabled = false;
+}
+const stop = show=>{ throw Object.assign(new Error(show),{show}); };
+
+// Lê o banco sem login, como um estranho faria.
+async function closedToStrangers(){
+  const r = await fetch('https://firestore.googleapis.com/v1/projects/pie-fection/databases/(default)/documents/pie-fection/state?mask.fieldPaths=updatedAt', {cache:'no-store'});
+  return r.status === 403;
+}
+
+$('b1').onclick = e=>run(e.target, 1, async ()=>{
+  const pass = $('pw').value, email = PFAuth.normEmail($('em').value);
+  if(!PFAuth.validEmail(email)) stop('Digite um email válido.');
+  const bad = PFAuth.passwordProblem(pass, PFAuth.OWNER, true) || (pass !== $('pw2').value && 'As senhas não coincidem.');
+  if(bad) stop(bad);
+  try{ await PFAuth.signUp(email, pass); }
+  catch(x){
+    if(/operation-not-allowed|configuration-not-found/.test(x.code)) stop('O login por email e senha ainda não está ligado no Firebase.');
+    if(x.code === 'pf/email-taken') stop('Esse email já tem uma conta com outra senha.');
+    throw x;
+  }
+  $('b1ok').hidden = false;
+  if(!(await ownerReady())) say(1,'Mandamos um link para '+email+'. Abra, toque no link e volte aqui. Olhe também no spam.');
+});
+$('b1ok').onclick = e=>run(e.target, 1, async ()=>{ if(!(await ownerReady())) stop('O email ainda não foi confirmado.'); });
+async function ownerReady(){
+  if(!(await PFAuth.emailConfirmed())) return false;
+  const text = await (await fetch('firestore.rules',{cache:'no-store'})).text();
+  $('rules').value = text.replace("'OWNER_UID'", "'"+firebase.auth().currentUser.uid+"'");
+  $('pw').value = $('pw2').value = '';
+  say(1,'Pronto.','ok'); done(1); open(2);
+  return true;
+}
+
+$('copy').onclick = ()=>navigator.clipboard.writeText($('rules').value).then(()=>say(2,'Regras copiadas.','ok'),()=>{ $('rules').select(); say(2,'Selecionei o texto: copie manualmente.'); });
+$('b2').onclick = e=>run(e.target, 2, async ()=>{
+  if(!(await closedToStrangers())) stop('O banco ainda está aberto. Confira se publicou e tente de novo em um minuto.');
+  const u = firebase.auth().currentUser;
+  try{ await db.collection('members').doc(u.uid).set({user:PFAuth.OWNER, email:u.email, admin:true, active:true, mustChange:false, createdAt:Date.now()}); }
+  catch(x){ stop('O banco fechou, mas não reconheceu a sua conta. Copie as regras desta página de novo e publique.'); }
+  say(2,'Fechado: sem login ninguém lê mais nada.','ok'); done(2); open(3); open(4);
+});
+
+const invites = db.collection('invites');
+const readState = async ()=>JSON.parse((await stateRef.get({source:'server'})).data().data);
+const team = users=>Object.keys(users).filter(id=>users[id].active !== false && !users[id].isAdmin && id !== PFAuth.OWNER);
+
+$('b3').onclick = e=>run(e.target, 3, async ()=>{
+  if(!(await closedToStrangers())) stop('O banco está aberto de novo. Refaça o passo 2.');
+  const snap = await stateRef.get({source:'server'}), state = JSON.parse(snap.data().data), users = state.users, ids = team(users);
+  const bad = ids.filter(id=>!PFAuth.validUser(id)); if(bad.length) stop('Usuário com caractere inválido: '+bad.join(', '));
+  // cópia de segurança uma vez só, enquanto as senhas antigas ainda estão lá
+  if(!(await backupRef.get()).exists) await backupRef.set({data:snap.data().data, at:Date.now()});
+  if(Object.values(users).some(u=>'pass' in u)){
+    Object.values(users).forEach(u=>{ delete u.pass; delete u.passwordSet; });
+    await stateRef.set({data:JSON.stringify(state), updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+  }
+  const live = (await invites.where('expires','>',Date.now()).get()).docs[0];
+  const code = live ? live.id : await PFAuth.createInvite(Object.fromEntries(ids.map(id=>[id, users[id].name])));
+  $('msg').value = 'Pessoal, o Shift Schedule tem login novo e a senha antiga não vale mais.\n\n1. Abra este link: '+APP+'#convite='+code+'\n2. Escolha o seu nome, informe o seu email e crie uma senha de 6 números.\n3. Abra o email que chegar, toque no link e volte para a página.\n4. Feche o app e abra de novo. Entre com o email e a senha nova.\n\nO email é obrigatório: sem ele você perde o acesso ao app. O link vale 7 dias. Não mande para ninguém de fora.';
+  $('wa').href = 'https://wa.me/?text='+encodeURIComponent($('msg').value);
+  $('share').hidden = false;
+  const admins = Object.keys(users).filter(id=>users[id].isAdmin && users[id].active !== false && id !== PFAuth.OWNER);
+  say(3, 'Senhas antigas apagadas e link pronto para '+ids.length+' pessoas.'+(admins.length?' Admin não usa este link; gere um em Editar perfil: '+admins.join(', '):''),'ok'); done(3);
+});
+$('copyMsg').onclick = ()=>navigator.clipboard.writeText($('msg').value).then(()=>say(3,'Mensagem copiada. Cole no grupo da equipe.','ok'),()=>$('msg').select());
+$('b5').onclick = e=>run(e.target, 3, async ()=>{
+  const users = (await readState()).users, docs = (await db.collection('members').get()).docs.map(d=>d.data()), have = new Set(docs.map(d=>d.user));
+  const ids = team(users), missing = ids.filter(id=>!have.has(id));
+  $('list').textContent = '';
+  const line = t=>{ const d = document.createElement('div'); d.className = 'p'; d.textContent = t; $('list').append(d); };
+  if(missing.length) line('Faltam: '+missing.map(id=>users[id].name).sort().join(', '));
+  docs.filter(d=>d.user !== PFAuth.OWNER).forEach(d=>line((users[d.user]?.name||d.user)+': '+d.email));
+  say(3, (ids.length-missing.length)+' de '+ids.length+' já criaram a senha.','ok');
+});
+$('b6').onclick = e=>run(e.target, 3, async ()=>{
+  const live = await invites.get(); await Promise.all(live.docs.map(d=>d.ref.delete()));
+  $('share').hidden = true; say(3,'Link encerrado. Para quem faltou, toque em Criar link de novo ou gere um link em Editar perfil.','ok');
+});
+
+$('undo').onclick = e=>run(e.target, 4, async ()=>{
+  const b = await backupRef.get(); if(!b.exists) stop('Não há cópia de segurança.');
+  const old = JSON.parse(b.data().data).users, state = JSON.parse((await stateRef.get({source:'server'})).data().data);
+  Object.entries(state.users).forEach(([id,u])=>{ if(old[id]){ u.pass = old[id].pass; if(old[id].passwordSet !== undefined) u.passwordSet = old[id].passwordSet; } });
+  await stateRef.set({data:JSON.stringify(state), updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+  say(4,'Senhas antigas devolvidas. Agora publique as regras antigas e a versão antiga do app.','ok');
+});
+$('wipe').onclick = e=>run(e.target, 4, async ()=>{
+  if(!$('wipe').dataset.sure){ $('wipe').dataset.sure = 1; $('wipe').textContent = 'Toque de novo para apagar'; return; }
+  await backupRef.delete(); say(4,'Cópia apagada. Não dá mais para voltar às senhas antigas.','ok');
+});
+</script>
+</body></html>

@@ -8,6 +8,8 @@
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-storage.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="../schedule/pf-auth.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
 <style>
 /* ============ DESIGN TOKENS (matches Pie-Fection shift schedule app) ============ */
@@ -585,7 +587,8 @@ button{font-family:inherit; cursor:pointer;}
   <div class="login-card">
     <img class="logo pf-logo" alt="Pie-Fection"/>
     <h2>Área do Gerente</h2>
-    <input type="password" id="login-pass" placeholder="Senha" inputmode="numeric">
+    <input type="email" id="login-user" placeholder="Email do Shift Schedule" autocomplete="username" autocapitalize="none" autocorrect="off">
+    <input type="password" id="login-pass" placeholder="Senha" autocomplete="current-password">
     <button class="btn-primary" id="login-btn" style="margin-top:4px;">Entrar</button>
     <div class="login-back"><button type="button" id="back-to-public">← Voltar pra ficha</button></div>
   </div>
@@ -718,8 +721,6 @@ const EMAILJS_SERVICE = "service_jp8mman";
 const EMAILJS_TEMPLATE = "template_tzb8mcq";
 const ADMIN_EMAIL = "manager.pfwm@gmail.com";
 
-const ADMIN_PASSWORD = "6214";
-const LS_ADMIN_SESSION = "pf_applications_admin_session";
 const CONFIG_DOC = db.collection("job-applications-config").doc("sections");
 const DEFAULT_SECOES = ["Floor","To Go","Bar","Oven/Pizza","Kitchen","Disher","Driver"];
 
@@ -1174,9 +1175,12 @@ $('app-form').addEventListener('submit', async (e)=>{
 });
 
 /* ---------- Admin login ---------- */
-$('open-admin-link').addEventListener('click', ()=>{
-  if(sessionStorage.getItem(LS_ADMIN_SESSION) === '1'){
-    showScreen('admin-screen');
+let adminUnsub = null;
+$('open-admin-link').addEventListener('click', async ()=>{
+  await PFAuth.ready();
+  const m = await PFAuth.member().catch(()=>null);
+  if(m && m.admin){
+    enterAdmin();
   } else {
     showScreen('login-screen');
   }
@@ -1184,31 +1188,36 @@ $('open-admin-link').addEventListener('click', ()=>{
 $('back-to-public').addEventListener('click', ()=>showScreen('public-screen'));
 $('login-btn').addEventListener('click', doLogin);
 $('login-pass').addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
-function doLogin(){
-  const val = $('login-pass').value.trim();
-  if(val === ADMIN_PASSWORD){
-    sessionStorage.setItem(LS_ADMIN_SESSION, '1');
+async function doLogin(){
+  const btn = $('login-btn');
+  btn.disabled = true;
+  try{
+    const m = await PFAuth.login($('login-user').value, $('login-pass').value);
+    if(!m.admin){ await firebase.auth().signOut(); toast('Essa conta não é de admin.'); return; }
     $('login-pass').value = '';
-    showScreen('admin-screen');
-  } else {
-    toast('Senha incorreta.');
-  }
+    enterAdmin();
+  }catch(e){ toast(PFAuth.loginMessage(e)); }
+  finally{ btn.disabled = false; }
+}
+function enterAdmin(){
+  if(!adminUnsub) adminUnsub = listenApplications();
+  showScreen('admin-screen');
 }
 $('admin-logout').addEventListener('click', ()=>{
-  sessionStorage.removeItem(LS_ADMIN_SESSION);
+  if(adminUnsub){ adminUnsub(); adminUnsub = null; }
+  applications = {};
+  renderRail();
+  firebase.auth().signOut();
   showScreen('public-screen');
 });
 
 /* ---------- Admin rail rendering ---------- */
-db.collection(COLLECTION).orderBy('createdAt','desc').onSnapshot(snap=>{
+// As fichas só são baixadas depois do login de admin.
+const listenApplications = ()=>db.collection(COLLECTION).orderBy('createdAt','desc').onSnapshot(snap=>{
   applications = {};
   snap.forEach(doc=>{ applications[doc.id] = doc.data(); });
   renderRail();
-  hideLoading();
-}, err=>{
-  console.error(err);
-  hideLoading();
-});
+}, err=>console.error(err));
 
 function renderRail(){
   const cols = { novo:[], entrevista:[], contratado:[], rejeitado:[] };
@@ -1407,11 +1416,6 @@ function addSecaoFromInput(){
   const updated = [...secoesConfig, val];
   saveSecoesConfig(updated);
   input.value = '';
-}
-
-/* ---------- Restore admin session ---------- */
-if(sessionStorage.getItem(LS_ADMIN_SESSION) === '1'){
-  // stay on public by default; admin can tap the link to re-enter without retyping password
 }
 
 setLang(currentLang);
