@@ -924,6 +924,7 @@ td.shift-cross{background:#FEF5E7!important}
 
 <div class="toast" id="toast"></div>
 
+<script src="banco.js?v=1"></script>
 <script>
 // ══════════════════════════════════════════════
 //  STATE
@@ -1119,6 +1120,7 @@ function renderCurrentPage(){
   else if(id==='pg-folga') renderFolgaPage();
   else if(id==='pg-manager') renderManagerPage();
   else if(id==='pg-feed') renderFeedPage(true);
+  else if(id==='pg-kb') kbRefresh();
 }
 // ── EmailJS ──────────────────────────────────────────────────────────
 const EJS_SERVICE  = 'service_jp8mman';
@@ -1824,6 +1826,7 @@ function logout(){
   if(_stateUnsub){ _stateUnsub(); _stateUnsub=null; }
   if(feedUnsub){ feedUnsub(); feedUnsub=null; }
   feedPosts=[]; feedLoaded=false;
+  if(typeof kbStop==='function') kbStop();
   // com Face ID a conta fica guardada, travada pelo Face ID; sem ele, sai de vez
   const _f=fidGet(), _who=currentUser?.id||pendingLoginId;
   if(!_f || (_who && _f.uid!==_who)) firebase.auth().signOut();
@@ -1863,6 +1866,7 @@ function buildNav(){
        {id:'pg-folga',icon:'🌴',label:'Folga'},
        {id:'pg-manager',icon:'💬',label:'Manager',badge:'mgr-unreads-badge'}];
 
+  if(typeof kbAllowed==='function' && kbAllowed()) pages.splice(2,0,{id:'pg-kb',icon:'📚',label:'Banco de conhecimento',badge:'kb-badge'}); // em teste, só o Douglas
   _navPages = pages.map(p=>p.id);
   const el = document.getElementById('gear-nav-items');
   if(el){
@@ -1879,6 +1883,7 @@ function buildNav(){
   if(nav) nav.innerHTML = '';
   startFeedListener();
   updateFeedBadge();
+  if(typeof kbStart==='function') kbStart();
 }
 
 
@@ -4197,6 +4202,7 @@ function updateFeedBadge(){
 function renderFeedPage(keepScroll){
   if(!currentUser) return;
   startFeedListener();
+  if(typeof kbRenderMural==='function') kbRenderMural();
   const pollBtn = document.getElementById('feed-poll-btn');
   if(pollBtn) pollBtn.style.display = isAdmin() ? '' : 'none';
 
@@ -4638,6 +4644,7 @@ function showPage(id){
   if(id==='pg-messages') renderAdminMessages();
   if(id==='pg-manager') renderManagerPage();
   if(id==='pg-feed') renderFeedPage();
+  if(id==='pg-kb') kbRender();
 }
 
 function renderFolgaPage(){
