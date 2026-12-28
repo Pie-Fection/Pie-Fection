@@ -85,6 +85,24 @@ service cloud.firestore {
       allow read, write: if isMember();
     }
 
+    // ── Drivers das lojas sem Schedule ──
+    // Quem está aqui NÃO é membro: usa só o app dos drivers e não lê nada do Schedule.
+    // A pessoa cria a própria ficha uma vez; mudar de loja ou apagar, só o dono.
+    match /store_members/{uid} {
+      allow get: if isOwner() || (request.auth != null && request.auth.uid == uid);
+      allow list, update, delete: if isOwner();
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && !exists(/databases/$(database)/documents/members/$(uid))
+        && request.resource.data.keys().hasOnly(['name', 'email', 'store', 'active', 'createdAt'])
+        && request.resource.data.keys().hasAll(['name', 'email', 'store', 'active', 'createdAt'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.active == true
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.createdAt is int
+        && request.resource.data.store in ['metrowest', 'kissimmee', 'bocaraton'];
+    }
+
     // ── Candidaturas: qualquer pessoa envia a ficha, só admin lê ──
     match /job-applications/{doc} {
       allow create: if request.resource.data.status == 'novo'
