@@ -4147,6 +4147,33 @@ function ensureAutoPosts(){
     if(b.getMonth()===t.getMonth() && b.getDate()===t.getDate())
       make('bday_'+uid.replace(/[^A-Za-z0-9]/g,'_')+'_'+t.getFullYear(), {type:'bday', channel:'all', authorId:uid});
   });
+  ensureGreeting();
+}
+
+// ── Natal e Ano Novo (horário de Nova York) ──
+// A marca em pie-fection/<id> garante um envio só por ano, mesmo com dois celulares juntos ou se o post for apagado.
+const FEED_GREET = {
+  '12-25': {id:'greet_xmas', theme:'xmas', title:'🎄 Feliz Natal!',
+    text:'Feliz Natal a toda a família Pie·Fection e aos seus familiares! 🎄❤️ Que seja um dia de paz, saúde, muito amor e mesa cheia. Obrigado por fazer parte do nosso time! 🍕'},
+  '01-01': {id:'greet_ny', theme:'ny', title:'🎆 Feliz Ano Novo!',
+    text:'Feliz Ano Novo a toda a família Pie·Fection e aos seus familiares! 🎆🥂 Que o novo ano traga saúde, união, conquistas e muitos momentos bons. Contem com a gente! 🍕'}
+};
+async function ensureGreeting(){
+  const [y,m,d] = new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'}).split('-');
+  const g = FEED_GREET[m+'-'+d]; if(!g) return;
+  const id = g.id+'_'+y;
+  if(feedEnsuring[id] || feedPosts.some(p=>p.id===id)) return;
+  feedEnsuring[id] = 1;
+  const mark = db.collection('pie-fection').doc(id), post = db.collection('feed').doc(id);
+  try{
+    const created = await db.runTransaction(async tx=>{
+      if((await tx.get(mark)).exists || (await tx.get(post)).exists) return false;
+      tx.set(mark, {ts:Date.now()});
+      tx.set(post, {type:'greet', channel:'all', authorId:'system', title:g.title, text:g.text, theme:g.theme, ts:Date.now()});
+      return true;
+    });
+    if(created) pushToUsers(feedAudience('all'), 'daily', g.title, g.text, id);
+  }catch(e){ delete feedEnsuring[id]; console.warn('feed greeting:', e); }
 }
 
 // ── Cobertura social: shifts abertos à seção (vêm de state.swaps) ──
